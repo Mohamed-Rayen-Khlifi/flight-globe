@@ -77,10 +77,65 @@ html, body {
   background: rgba(90, 162, 255, 0.25);
 }
 
+/* ---- right-hand inspector column: flight / city / country card ---- */
+.inspector {
+  position: fixed;
+  top: 60px; right: 14px;
+  width: 320px;
+  max-height: calc(100vh - 88px);
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  padding: 16px;
+  z-index: 30;
+  backdrop-filter: blur(6px);
+}
+.inspector .dp-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 12px;
+  padding-right: 20px;
+}
+.inspector .dp-header img.flag { width: 24px; border-radius: 3px; }
+.inspector .dp-close {
+  position: absolute;
+  top: 10px; right: 12px;
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  font-size: 16px;
+  cursor: pointer;
+}
+.inspector .dp-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  padding: 5px 0;
+  border-bottom: 1px solid rgba(120, 150, 220, 0.08);
+}
+.inspector .dp-row .k { color: var(--text-dim); flex-shrink: 0; }
+.inspector .dp-row .v { text-align: right; }
+.cp-blurb { margin: 0 0 12px; font-size: 13px; line-height: 1.5; color: var(--text); }
+.cp-seasons {
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: rgba(90, 162, 255, 0.1);
+  border: 1px solid rgba(90, 162, 255, 0.25);
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.cp-seasons .k { color: var(--accent); font-weight: 600; font-size: 12px; }
+
 /* ---- sidebar ---- */
 #sidebar {
   position: fixed;
-  top: 60px; left: 14px; bottom: 14px;
+  top: 60px; left: 14px; bottom: 196px;
   width: 250px;
   background: var(--panel);
   border: 1px solid var(--panel-border);
@@ -128,45 +183,7 @@ html, body {
   border-left-color: var(--accent);
 }
 
-/* ---- detail panel ---- */
-#detail-panel {
-  position: fixed;
-  top: 60px; right: 14px;
-  width: 300px;
-  background: var(--panel);
-  border: 1px solid var(--panel-border);
-  border-radius: var(--radius);
-  padding: 16px;
-  z-index: 30;
-  backdrop-filter: blur(6px);
-}
-#detail-panel .dp-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 16px;
-  font-weight: 600;
-  margin-bottom: 12px;
-}
-#detail-panel .dp-header img.flag { width: 22px; border-radius: 3px; }
-#detail-panel .dp-close {
-  position: absolute;
-  top: 8px; right: 10px;
-  background: none;
-  border: none;
-  color: var(--text-dim);
-  font-size: 16px;
-  cursor: pointer;
-}
-#detail-panel .dp-row {
-  display: flex;
-  justify-content: space-between;
-  font-size: 13px;
-  padding: 4px 0;
-  border-bottom: 1px solid rgba(120, 150, 220, 0.08);
-}
-#detail-panel .dp-row .k { color: var(--text-dim); }
-
+/* ---- detail panel extras ---- */
 #detail-panel .dp-delete {
   width: 100%;
   margin-top: 12px;
@@ -180,57 +197,24 @@ html, body {
 }
 #detail-panel .dp-delete:hover { background: rgba(255, 107, 107, 0.25); }
 
-/* ---- stats panel ---- */
+/* ---- stats panel: docked under the sidebar ---- */
 #stats-panel {
   position: fixed;
-  bottom: 14px; right: 14px;
+  bottom: 14px; left: 14px;
+  width: 250px;
   background: var(--panel);
   border: 1px solid var(--panel-border);
   border-radius: var(--radius);
-  padding: 12px 16px;
+  padding: 12px 14px;
   font-size: 12px;
   z-index: 20;
   display: grid;
-  grid-template-columns: repeat(4, auto);
-  gap: 6px 18px;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px 14px;
   backdrop-filter: blur(6px);
 }
-#stats-panel .stat .v { font-size: 16px; font-weight: 600; color: #fff; }
+#stats-panel .stat .v { font-size: 15px; font-weight: 600; color: #fff; }
 #stats-panel .stat .k { color: var(--text-dim); }
-
-/* ---- city panel ---- */
-#city-panel {
-  position: fixed;
-  bottom: 14px; left: 50%;
-  transform: translateX(-50%);
-  width: 340px;
-  max-height: 46vh;
-  overflow-y: auto;
-  background: var(--panel);
-  border: 1px solid var(--panel-border);
-  border-radius: var(--radius);
-  padding: 14px 16px;
-  z-index: 30;
-  backdrop-filter: blur(6px);
-}
-#city-panel .dp-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 15px;
-  font-weight: 600;
-  margin-bottom: 8px;
-}
-#city-panel .dp-header img.flag { width: 22px; border-radius: 3px; }
-#city-panel .dp-close {
-  position: absolute;
-  top: 8px; right: 10px;
-  background: none;
-  border: none;
-  color: var(--text-dim);
-  font-size: 16px;
-  cursor: pointer;
-}
 
 /* ---- gallery ---- */
 .gallery {
@@ -390,7 +374,7 @@ html, body {
 
 /* ---- narrow screens ---- */
 @media (max-width: 760px) {
-  #sidebar { width: 190px; bottom: auto; max-height: 42vh; }
-  #detail-panel { width: min(260px, calc(100vw - 28px)); }
-  #stats-panel { grid-template-columns: repeat(2, auto); left: 14px; right: auto; }
+  #sidebar { width: 190px; bottom: auto; max-height: 38vh; }
+  .inspector { width: min(300px, calc(100vw - 28px)); }
+  #stats-panel { width: 190px; }
 }

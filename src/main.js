@@ -2,7 +2,8 @@ import { createStore } from './state.js';
 import { loadFlights } from './lib/loadFlights.js';
 import { exportDocument } from './lib/exportFlights.js';
 import { openAddFlightForm } from './ui/addFlightForm.js';
-import { initMap, addCuratedLabels } from './map/map.js';
+import { initMap, addCuratedLabels, addCountryLayer } from './map/map.js';
+import { mountCountryPanel } from './ui/countryPanel.js';
 import { setupFlightLayers, renderFlights, flightBounds } from './map/flights.js';
 import { mountDetailPanel } from './ui/detailPanel.js';
 import { mountSidebar } from './ui/sidebar.js';
@@ -49,15 +50,17 @@ function boot() {
     selectedId: null,
     hoveredId: null,
     cityCode: null,
+    countryCode: null,
     filter: { year: null, tripId: null },
   });
 
   const map = initMap(document.getElementById('map'));
 
+  // The right-hand inspector shows exactly one card: flight, city, or country.
   const handlers = {
     onSelect(id) {
       if (!id) return;
-      store.set({ selectedId: id });
+      store.set({ selectedId: id, cityCode: null, countryCode: null });
       const s = store.get();
       const f = s.data.flights.find((x) => x.id === id);
       map.fitBounds(flightBounds(f, s.data.airports), {
@@ -70,16 +73,20 @@ function boot() {
       if (store.get().hoveredId !== id) store.set({ hoveredId: id });
     },
     onCityClick(code) {
-      if (code) store.set({ cityCode: code });
+      if (code) store.set({ cityCode: code, selectedId: null, countryCode: null });
+    },
+    onCountryClick(iso2) {
+      if (iso2) store.set({ countryCode: iso2, selectedId: null, cityCode: null });
     },
     onBackgroundClick() {
-      store.set({ selectedId: null, cityCode: null });
+      store.set({ selectedId: null, cityCode: null, countryCode: null });
     },
   };
 
   map.on('load', () => {
     setupFlightLayers(map, () => store.get(), handlers);
     addCuratedLabels(map);
+    addCountryLayer(map);
     renderFlights(map, store.get(), handlers);
   });
   store.subscribe((s) => renderFlights(map, s, handlers));
@@ -88,6 +95,7 @@ function boot() {
     onDelete: (id) => deleteFlight(id),
   });
   mountCityPanel(document.getElementById('city-panel'), store);
+  mountCountryPanel(document.getElementById('country-panel'), store);
   mountFilterBar(document.getElementById('filter-bar'), store);
   mountStatsPanel(document.getElementById('stats-panel'), store);
 
@@ -143,7 +151,7 @@ function boot() {
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') store.set({ selectedId: null, cityCode: null });
+    if (e.key === 'Escape') store.set({ selectedId: null, cityCode: null, countryCode: null });
   });
 
   return { store, map, handlers };

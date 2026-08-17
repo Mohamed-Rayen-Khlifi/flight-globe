@@ -32,18 +32,80 @@ function curateLabels(map) {
   for (const layer of map.getStyle().layers) {
     if (
       layer.type === 'symbol' &&
-      /place|label_(city|town|village)/i.test(layer.id) &&
-      !/country|continent|state|region|other/i.test(layer.id)
+      /place|label_(city|town|village)|country/i.test(layer.id) &&
+      !/continent|state|region|other/i.test(layer.id)
     ) {
       map.setLayoutProperty(layer.id, 'visibility', 'none');
     }
   }
 }
 
+// Invisible country fill — pure hit-testing layer for country clicks.
+export async function addCountryLayer(map) {
+  const res = await fetch('/mapdata/countries.geojson');
+  if (!res.ok) return;
+  map.addSource('countries', { type: 'geojson', data: await res.json() });
+  const before = map.getStyle().layers.find((l) => l.type === 'symbol')?.id;
+  map.addLayer(
+    {
+      id: 'country-fill',
+      type: 'fill',
+      source: 'countries',
+      paint: { 'fill-color': '#000000', 'fill-opacity': 0.008 },
+    },
+    before, // under all labels/roads so it never obscures anything
+  );
+}
+
+// English name with local-language second line when the data provides one.
+const BILINGUAL_TEXT = [
+  'case',
+  ['has', 'local'],
+  ['format', ['get', 'name'], {}, '\n', {}, ['get', 'local'], { 'font-scale': 0.82 }],
+  ['get', 'name'],
+];
+
 export async function addCuratedLabels(map) {
   const res = await fetch('/mapdata/labels.json');
   if (!res.ok) return;
-  const { places } = await res.json();
+  const { countries, places } = await res.json();
+
+  // Country names: replace the style's own (hidden in curateLabels) so the
+  // bilingual rule is consistent. Three tiers by area — big names from space,
+  // small ones only when closer.
+  map.addSource('curated-countries', {
+    type: 'geojson',
+    data: {
+      type: 'FeatureCollection',
+      features: countries.map((c) => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [c.lng, c.lat] },
+        properties: { name: c.name, local: c.local, tier: c.tier },
+      })),
+    },
+  });
+  for (const [tier, minzoom, size] of [[0, 1.5, 13], [1, 3, 11.5], [2, 4.5, 10]]) {
+    map.addLayer({
+      id: `curated-country-labels-${tier}`,
+      type: 'symbol',
+      source: 'curated-countries',
+      filter: ['==', ['get', 'tier'], tier],
+      minzoom,
+      maxzoom: 9,
+      layout: {
+        'text-field': BILINGUAL_TEXT,
+        'text-font': ['Noto Sans Bold'],
+        'text-size': size,
+        'text-letter-spacing': 0.08,
+        'text-transform': 'none',
+      },
+      paint: {
+        'text-color': '#57574f',
+        'text-halo-color': 'rgba(255,255,255,0.85)',
+        'text-halo-width': 1.6,
+      },
+    });
+  }
 
   map.addSource('curated-places', {
     type: 'geojson',
@@ -77,13 +139,7 @@ export async function addCuratedLabels(map) {
     minzoom: 3.5,
     maxzoom: 11, // deeper than this the style's street/POI names take over
     layout: {
-      // English name, local-language name underneath when it differs
-      'text-field': [
-        'case',
-        ['has', 'local'],
-        ['format', ['get', 'name'], {}, '\n', {}, ['get', 'local'], { 'font-scale': 0.82 }],
-        ['get', 'name'],
-      ],
+      'text-field': BILINGUAL_TEXT,
       'text-font': ['Noto Sans Regular'],
       'text-size': ['case', ['==', ['get', 'cap'], 1], 13, 11.5],
       'text-offset': [0, 0.7],

@@ -45,6 +45,42 @@ const raw = await res.json();
 
 const r3 = (n) => Math.round(n * 1000) / 1000;
 
+// --- country name labels (replace the tile style's own, so the
+// English-only-for-Arabic rule applies to countries too) ---
+function ringAreaKm2(ring) {
+  let a = 0, latSum = 0;
+  for (let i = 0; i < ring.length - 1; i++) {
+    a += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1];
+    latSum += ring[i][1];
+  }
+  return Math.abs(a / 2) * 111 * 111 * Math.cos(((latSum / (ring.length - 1)) * Math.PI) / 180);
+}
+const adminRes = await fetch(`${NE}/ne_50m_admin_0_countries.geojson`);
+if (!adminRes.ok) throw new Error(`admin fetch failed: ${adminRes.status}`);
+const admin = await adminRes.json();
+const countries = [];
+for (const f of admin.features) {
+  const p = f.properties;
+  const name = p.NAME_EN || p.NAME || p.ADMIN;
+  const lat = p.LABEL_Y;
+  const lng = p.LABEL_X;
+  if (!name || lat == null) continue;
+  const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+  const area = polys.reduce((s, poly) => s + ringAreaKm2(poly[0]), 0);
+  const langCol = LANG[p.ADM0NAME ?? name] ?? LANG[name];
+  let local = ENGLISH_ONLY.has(p.ADM0NAME ?? name) || ENGLISH_ONLY.has(name)
+    ? null
+    : (langCol && p[`NAME_${langCol}`]) || null;
+  if (local === name) local = null;
+  countries.push({
+    name,
+    ...(local ? { local } : {}),
+    lat: r3(lat),
+    lng: r3(lng),
+    tier: area > 1.5e6 ? 0 : area > 2e5 ? 1 : 2,
+  });
+}
+
 const byCountry = new Map();
 for (const f of raw.features) {
   const p = f.properties;
@@ -81,8 +117,9 @@ for (const list of byCountry.values()) {
   places.push(...capitals, ...cities);
 }
 
-writeFileSync('public/mapdata/labels.json', JSON.stringify({ places }));
+writeFileSync('public/mapdata/labels.json', JSON.stringify({ countries, places }));
 console.log(
-  `places: ${places.length} (${places.filter((p) => p.cap).length} capitals, ` +
+  `countries: ${countries.length} (${countries.filter((c) => c.local).length} with local names); ` +
+    `places: ${places.length} (${places.filter((p) => p.cap).length} capitals, ` +
     `${places.filter((p) => p.local).length} with local names)`,
 );

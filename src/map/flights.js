@@ -48,12 +48,16 @@ export function setupFlightLayers(map, getState, handlers) {
     },
   });
 
-  // One click handler, priority: airport dot → flight line → background.
+  // One click handler, priority: airport dot → flight line → country → background.
   map.on('click', (e) => {
     const dots = map.queryRenderedFeatures(e.point, { layers: ['airport-dots'] });
     if (dots.length) return handlers.onCityClick(dots[0].properties.code);
     const lines = map.queryRenderedFeatures(e.point, { layers: ['flight-lines'] });
     if (lines.length) return handlers.onSelect(lines[0].properties.id);
+    if (map.getLayer('country-fill')) {
+      const countries = map.queryRenderedFeatures(e.point, { layers: ['country-fill'] });
+      if (countries.length) return handlers.onCountryClick(countries[0].properties.iso2);
+    }
     handlers.onBackgroundClick();
   });
 
