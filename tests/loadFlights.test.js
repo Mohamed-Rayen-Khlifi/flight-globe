@@ -1,0 +1,98 @@
+import { describe, it, expect } from 'vitest';
+import { loadFlights, mergeOverlayPruned } from '../src/lib/loadFlights.js';
+
+const AIRPORTS = {
+  CDG: { name: 'Charles de Gaulle', city: 'Paris', country: 'France', countryCode: 'fr', lat: 49.0097, lon: 2.5479 },
+  TUN: { name: 'Tunis–Carthage', city: 'Tunis', country: 'Tunisia', countryCode: 'tn', lat: 36.851, lon: 10.2272 },
+};
+
+const BASE_FLIGHT = {
+  id: '2026-08-14-TU723-CDG-TUN',
+  flightNumber: 'TU 723',
+  date: '2026-08-14',
+  from: 'CDG',
+  to: 'TUN',
+  departure: '2026-08-14T18:35+02:00',
+  arrival: '2026-08-14T20:50+01:00',
+  durationMin: 999, // decoy: timestamps must win
+  price: { amount: 142, currency: 'EUR' },
+};
+
+const doc = (flights, airports = AIRPORTS) => ({ airports, trips: [], flights });
+
+describe('loadFlights', () => {
+  it('enriches distance and derives duration from timestamps', () => {
+    const { data, errors } = loadFlights(doc([BASE_FLIGHT]));
+    expect(errors).toEqual([]);
+    const f = data.flights[0];
+    expect(f.distanceKm).toBeCloseTo(1470, -2);
+    expect(f.durationMin).toBe(135); // 18:35+02:00 → 20:50+01:00
+  });
+
+  it('falls back to stored durationMin without arrival', () => {
+    const { arrival, ...noArr } = BASE_FLIGHT;
+    const { data } = loadFlights(doc([{ ...noArr, durationMin: 140 }]));
+    expect(data.flights[0].durationMin).toBe(140);
+  });
+
+  it('null duration when neither arrival nor durationMin', () => {
+    const { arrival, durationMin, ...bare } = BASE_FLIGHT;
+    const { data } = loadFlights(doc([bare]));
+    expect(data.flights[0].durationMin).toBeNull();
+  });
+
+  it('unknown airport excludes flight and reports id', () => {
+    const bad = { ...BASE_FLIGHT, id: 'bad-1', to: 'XXX' };
+    const { data, errors } = loadFlights(doc([BASE_FLIGHT, bad]));
+    expect(data.flights).toHaveLength(1);
+    expect(errors[0]).toContain('bad-1');
+    expect(errors[0]).toContain('XXX');
+  });
+
+  it('airport without countryCode is an error', () => {
+    const airports = { ...AIRPORTS, TUN: { ...AIRPORTS.TUN, countryCode: undefined } };
+    const { data, errors } = loadFlights(doc([BASE_FLIGHT], airports));
+    expect(data.flights).toHaveLength(0);
+    expect(errors[0]).toContain(BASE_FLIGHT.id);
+  });
+
+  it('missing required field is an error', () => {
+    const { price, ...noPrice } = BASE_FLIGHT;
+    const { errors } = loadFlights(doc([noPrice]));
+    expect(errors[0]).toContain(BASE_FLIGHT.id);
+  });
+
+  it('optional fields absent → still valid', () => {
+    const { flightNumber, arrival, durationMin, ...minimal } = BASE_FLIGHT;
+    const { data, errors } = loadFlights(doc([minimal]));
+    expect(errors).toEqual([]);
+    expect(data.flights).toHaveLength(1);
+  });
+
+  it('merges overlay; canonical wins on id clash', () => {
+    const overlayFlight = { ...BASE_FLIGHT, id: 'ov-1', flightNumber: 'OV 1' };
+    const clash = { ...BASE_FLIGHT, flightNumber: 'SHOULD NOT WIN' };
+    const overlay = { airports: {}, flights: [overlayFlight, clash] };
+    const { data } = loadFlights(doc([BASE_FLIGHT]), overlay);
+    expect(data.flights).toHaveLength(2);
+    expect(data.flights.find((f) => f.id === BASE_FLIGHT.id).flightNumber).toBe('TU 723');
+  });
+
+  it('overlay airports are merged in', () => {
+    const overlay = {
+      airports: { IST: { name: 'Istanbul', city: 'Istanbul', country: 'Türkiye', countryCode: 'tr', lat: 41.26, lon: 28.73 } },
+      flights: [{ ...BASE_FLIGHT, id: 'ov-2', to: 'IST' }],
+    };
+    const { data, errors } = loadFlights(doc([]), overlay);
+    expect(errors).toEqual([]);
+    expect(data.flights[0].to).toBe('IST');
+  });
+});
+
+describe('mergeOverlayPruned', () => {
+  it('drops overlay flights whose id exists canonically', () => {
+    const overlay = { airports: {}, flights: [{ ...BASE_FLIGHT }, { ...BASE_FLIGHT, id: 'keep' }] };
+    const pruned = mergeOverlayPruned(doc([BASE_FLIGHT]), overlay);
+    expect(pruned.flights.map((f) => f.id)).toEqual(['keep']);
+  });
+});
