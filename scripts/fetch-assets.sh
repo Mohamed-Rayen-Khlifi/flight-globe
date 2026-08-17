@@ -13,8 +13,10 @@ for code in json.load(sys.stdin):
     if "-" not in code:  # skip subdivisions like us-ca
         print(code)
 ')
+# flag-icons (via jsdelivr) — flagcdn ships a few stroke-based SVGs that
+# render blank (my, jm, ke, se, tw, ug, vu, wf)
 for cc in $codes; do
-  [ -s "public/flags/$cc.svg" ] || curl -fsSL -o "public/flags/$cc.svg" "https://flagcdn.com/$cc.svg" &
+  [ -s "public/flags/$cc.svg" ] || curl -fsSL -o "public/flags/$cc.svg" "https://cdn.jsdelivr.net/gh/lipis/flag-icons/flags/4x3/$cc.svg" &
   # throttle: max ~16 parallel
   while [ "$(jobs -r | wc -l)" -ge 16 ]; do wait -n; done
 done

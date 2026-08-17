@@ -1,4 +1,6 @@
 // Country facts card — opens when a country polygon is clicked. mount(el, store).
+import { computeStays } from '../lib/stays.js';
+
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 let infoCache = null;
@@ -106,7 +108,10 @@ export function mountCountryPanel(el, store) {
     }
 
     const visa = iso2 === 'tn' ? null : visaInfo(info.visa);
+    // lifetime days in this country, from the full (unfiltered) flight history
+    const stayDays = computeStays(s.data.flights, s.data.airports)[iso2];
     const rows = [
+      ['Days stayed there', stayDays ? `${stayDays} day${stayDays === 1 ? '' : 's'}` : 'Never stayed'],
       visa && ['Visa (TN passport)', `<span class="visa-pill ${visa.cls}">${visa.label}</span>`, true],
       visa && ['Visa cost', visaCost(iso2, visa.cat, fx)],
       info.capital && ['Capital', info.capital],
