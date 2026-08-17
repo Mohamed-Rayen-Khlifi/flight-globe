@@ -70,10 +70,11 @@ export function renderArcs(globe, state, handlers) {
     .arcLabel((d) => routeLabel(d.flight, airports))
     .onArcClick((d) => handlers.onArcClick(d ? d.id : null))
     .onArcHover((d) => handlers.onHover(d ? d.id : null))
-    .onGlobeClick(() => handlers.onBackgroundClick());
+    .onGlobeClick(() => handlers.onBackgroundClick())
+    .onPolygonClick(() => handlers.onBackgroundClick()); // land click = deselect too
 
   globe
-    .pointColor(() => 'rgba(255, 255, 255, 0.75)')
+    .pointColor(() => 'rgba(25, 60, 160, 0.85)') // dark blue — visible on light land
     .pointAltitude(0.004)
     .pointRadius(0.28)
     .pointLabel((d) => `<div style="font-size:12px"><b>${state.data.airports[d.code].city}</b> (${d.code})</div>`)

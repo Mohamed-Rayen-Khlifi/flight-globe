@@ -24,7 +24,19 @@ export function readOverlay() {
   }
 }
 
-function boot() {
+async function fetchMapData() {
+  try {
+    const [countries, places] = await Promise.all([
+      fetch('/mapdata/countries.json').then((r) => r.json()),
+      fetch('/mapdata/places.json').then((r) => r.json()),
+    ]);
+    return { countries, places };
+  } catch {
+    return null; // degrade to a plain globe
+  }
+}
+
+async function boot() {
   if (!window.WebGLRenderingContext) {
     document.getElementById('globe').innerHTML =
       '<p style="text-align:center;margin-top:40vh">This app needs WebGL, which your browser does not support.</p>';
@@ -45,7 +57,8 @@ function boot() {
     filter: { year: null, tripId: null },
   });
 
-  const globe = initGlobe(document.getElementById('globe'));
+  const mapData = await fetchMapData();
+  const globe = initGlobe(document.getElementById('globe'), mapData);
 
   const handlers = {
     onArcClick(id) {
@@ -118,6 +131,6 @@ function boot() {
   return { store, globe, handlers };
 }
 
-const app = boot();
-window.__app = app; // dev/testing handle
-export { app };
+boot().then((app) => {
+  window.__app = app; // dev/testing handle
+});

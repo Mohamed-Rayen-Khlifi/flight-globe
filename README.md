@@ -61,7 +61,14 @@ the app is fully offline. To re-fetch:
 ```bash
 bash scripts/fetch-assets.sh          # textures + flags
 node scripts/build-airport-index.mjs  # airport autocomplete index
+node scripts/build-map-data.mjs       # vector borders + place labels (Natural Earth 50m)
 ```
+
+The globe is a clean vector style (Google-Maps-like): flat ocean, light land
+polygons with country borders, and zoom-tiered labels — country names from
+space, capitals as you approach, major cities up close. Label visibility and
+font size scale with country area / place importance. Names are ASCII-
+transliterated because globe.gl's label font lacks many non-Latin glyphs.
 
 ## Tests
 
