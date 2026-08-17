@@ -27,11 +27,15 @@ const LANG = {
   China: 'ZH', Taiwan: 'ZHT', Japan: 'JA', 'South Korea': 'KO', 'North Korea': 'KO',
   Vietnam: 'VI', Indonesia: 'ID', India: 'HI', Bangladesh: 'BN',
   Pakistan: 'UR', Iran: 'FA', Israel: 'HE',
-  Egypt: 'AR', 'Saudi Arabia': 'AR', Tunisia: 'AR', Algeria: 'AR', Morocco: 'AR',
-  Libya: 'AR', Iraq: 'AR', Syria: 'AR', Jordan: 'AR', Lebanon: 'AR', Yemen: 'AR',
-  Oman: 'AR', 'United Arab Emirates': 'AR', Qatar: 'AR', Kuwait: 'AR',
-  Bahrain: 'AR', Sudan: 'AR', Mauritania: 'AR',
 };
+
+// Arabic-speaking countries: English name only, no local line.
+const ENGLISH_ONLY = new Set([
+  'Egypt', 'Saudi Arabia', 'Tunisia', 'Algeria', 'Morocco', 'Libya', 'Iraq',
+  'Syria', 'Jordan', 'Lebanon', 'Yemen', 'Oman', 'United Arab Emirates',
+  'Qatar', 'Kuwait', 'Bahrain', 'Sudan', 'Mauritania', 'Palestine',
+  'Western Sahara', 'Somalia', 'Djibouti', 'Comoros',
+]);
 
 mkdirSync('public/mapdata', { recursive: true });
 
@@ -48,11 +52,12 @@ for (const f of raw.features) {
   if (!name) continue;
   const country = p.ADM0NAME ?? 'unknown';
   const langCol = LANG[country];
-  let local =
-    (langCol && p[`NAME_${langCol}`]) ||
-    (p.NAME !== name ? p.NAME : null) ||
-    p.NAMEPAR ||
-    null;
+  let local = ENGLISH_ONLY.has(country)
+    ? null
+    : (langCol && p[`NAME_${langCol}`]) ||
+      (p.NAME !== name ? p.NAME : null) ||
+      p.NAMEPAR ||
+      null;
   if (local === name) local = null; // only keep when it adds something
   const entry = {
     name,
