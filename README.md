@@ -1,98 +1,175 @@
 # Flight Globe
 
-Personal flight history on a fast 2D map (Leaflet + CARTO Voyager tiles —
-Google-Maps-level detail: streets, cities, labels at every zoom). Each flight
-is a great-circle curve; click one and it lights up, pins flag-labelled city
-markers at both ends, and opens a panel with the flight's details. Stats,
-year/trip filters, and a flight-list sidebar included.
+Personal flight history on a fast 2D vector map (MapLibre GL + OpenFreeMap —
+Google-Maps-level detail, fluid fractional zoom, no API keys). Each flight is
+a great-circle curve: click one and it lights up, pins flag-labelled city
+markers at both ends, and opens a detail panel with times, price, distance
+and your photos/videos. Click a country for facts: visa requirements for a
+Tunisian passport, costs in TND, GDP, population, best season to visit.
 
-![stack](https://img.shields.io/badge/stack-vite%20%2B%20leaflet-blue)
+![stack](https://img.shields.io/badge/stack-vite%20%2B%20maplibre--gl-blue)
 
-## Run
+---
+
+## Requirements
+
+| What | Version | Notes |
+|---|---|---|
+| Node.js | ≥ 20 | tested on 24 |
+| npm | ≥ 10 | comes with Node |
+| Browser | any modern | WebGL required (MapLibre) |
+| Network | runtime: map tiles + FX rates only | everything else is bundled |
+
+No accounts, no API keys, no backend, no database.
+
+## Run it
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173
+npm run dev        # → http://localhost:5173
 ```
 
-Production build: `npm run build` → static `dist/`, previewable with
-`npm run preview`. Deployable to any static host.
-
-## Adding flights
-
-Two ways:
-
-1. **Chat (primary):** send route screenshots to Claude; it appends rows to
-   `src/data/flights.json` (and any new airports to the `airports` map).
-2. **In-app:** "+ Add flight" in the sidebar. Required: from, to, date,
-   departure time, price. Everything else lives under "More details".
-   Form-added flights persist in localStorage. Click **Export flights.json**
-   and replace `src/data/flights.json` with the download to make them
-   permanent — the local copy clears itself on the next load once the ids
-   exist in the file.
-
-Data rules: distance and duration are derived at load, never stored.
-Required fields per flight: `id`, `date`, `from`, `to`, `departure`, `price`.
-
-## Photos & videos
-
-Attach media to a flight or a city (airport):
-
-1. Drop files into `public/media/flights/<flightId>/` or
-   `public/media/cities/<IATA>/`.
-2. List them on the flight's / airport's `media` array in `flights.json`:
-
-```json
-"media": [
-  { "file": "wing-sunset.jpg", "caption": "Sunset over the wing" },
-  { "file": "landing.mp4" }
-]
-```
-
-Flight media shows in the detail panel; click an airport dot on the globe for
-the city's gallery. Thumbnails open a fullscreen lightbox (←/→ to browse,
-Esc to close). `mp4/webm/mov/m4v` render as video, everything else as image.
-Missing files are skipped silently.
-
-## Assets & map
-
-~250 country-flag SVGs and a 7.9k-airport IATA index are committed. To
-re-fetch:
+Production build:
 
 ```bash
-bash scripts/fetch-assets.sh          # flags
-node scripts/build-airport-index.mjs  # airport autocomplete index
+npm run build      # static dist/ — deployable to GitHub Pages/Netlify/any static host
+npm run preview    # serve dist/ locally
 ```
 
-The base map is MapLibre GL with OpenFreeMap vector tiles (free, no API key) —
-the one thing that needs network at runtime. Fluid fractional zoom at native
-refresh rate. The style's own city labels are replaced by a curated set:
-each country shows its capital plus its 5 biggest cities, with the
-local-language name under the English one (Rome/Roma, Tunis/تونس). Street
-names return at deep zoom. Flights render as white-cased colored great-circle
-lines; hover for a route tooltip, click an airport dot for its city gallery.
-
-Rebuild the curated labels with `node scripts/build-labels.mjs`.
-
-**Deleting flights:** "Delete flight" in the detail panel (click twice to
-confirm). Form-added flights are removed outright; flights from
-`flights.json` are tombstoned in localStorage and disappear from view, stats
-and exports — replace `flights.json` with a fresh export to make it
-permanent.
-
-## Tests
+Tests (pure logic in `src/lib/` — loader, geo math, stats, filters, export):
 
 ```bash
 npx vitest run
 ```
 
-Covers the pure logic in `src/lib/` (geo, loading/validation, filters, stats,
-export). Globe and UI layers are verified visually.
+---
+
+## How the data works
+
+`src/data/flights.json` is the single source of truth, committed to git:
+
+```json
+{
+  "airports": { "TUN": { "name": "Tunis–Carthage", "city": "Tunis",
+    "country": "Tunisia", "countryCode": "tn", "lat": 36.851, "lon": 10.2272 } },
+  "trips":    [ { "id": "feb-2024", "name": "February 2024", "color": "#5aa2ff" } ],
+  "flights":  [ {
+    "id": "2026-08-14-TU723-CDG-TUN",
+    "date": "2026-08-14", "from": "CDG", "to": "TUN",
+    "departure": "2026-08-14T18:35+02:00", "arrival": "2026-08-14T19:50+01:00",
+    "price": { "amount": 142, "currency": "EUR" },
+    "flightNumber": "TU 723", "airline": { "name": "Tunisair" },
+    "tripId": "feb-2024", "note": "clear over Sardinia",
+    "media": [ { "file": "wing.jpg", "caption": "Sunset" } ]
+  } ]
+}
+```
+
+Rules:
+- **Required** per flight: `id, date, from, to, departure, price`. Everything
+  else optional.
+- Distance and duration are **derived at load — never store them**.
+- `airports` holds only airports actually referenced by flights. New airport
+  → add it here with `countryCode` (lowercase ISO-2) or the flight errors.
+
+### Browser-local changes vs committed changes
+
+Anything you do **in the app** (add / edit / delete flights) is stored in
+your browser's localStorage on top of `flights.json`. To make it permanent:
+click **Export flights.json** in the sidebar and replace
+`src/data/flights.json` with the download. The local copies clean themselves
+up on the next load. Clearing site data before exporting loses in-app changes.
+
+---
+
+## How to change things
+
+### Flights
+- **Add**: sidebar → `+ Add` (from/to autocomplete over 7.9k airports,
+  required: route, date, time, price) — or edit `flights.json` directly, or
+  send Claude a route screenshot.
+- **Edit**: click a flight → **Edit flight** in the detail panel.
+- **Delete**: detail panel → **Delete flight** (click twice).
+- Then **Export** and commit, per above.
+
+### Photos & videos
+Drop files into `public/media/flights/<flightId>/` or
+`public/media/cities/<IATA>/`, then list them on the flight's / airport's
+`media` array (`{ "file": "x.jpg", "caption": "optional" }`). Thumbnails show
+in the detail / city panels; click for a fullscreen lightbox (←/→, Esc).
+`mp4/webm/mov/m4v` = video, everything else = image. Missing files are
+skipped silently.
+
+### Trips
+Add to `trips` in `flights.json` (`id`, `name`, `color` hex) and reference
+via a flight's `tripId` — or type a new trip name in the add-flight form.
+The trip's color paints its flight lines; a filter chip appears automatically.
+
+### Map look & labels
+- **Tile style**: `STYLE_URL` in `src/map/map.js` (any MapLibre style URL —
+  OpenFreeMap also has `bright` and `positron`).
+- **Cities shown per country** (default capital + 5 biggest):
+  `CITIES_PER_COUNTRY` in `scripts/build-labels.mjs`, then rebuild (below).
+- **Which languages get a local-name line**: `LANG` map / `ENGLISH_ONLY` set
+  in `scripts/build-labels.mjs`.
+- **Colors** (panels, pills, arcs): CSS variables at the top of
+  `src/styles.css`; trip fallback palette in `src/map/flights.js`;
+  visa pill colors in `src/styles.css` (`.visa-*`).
+
+### Country facts (visa, GDP, cities to visit…)
+Generated by `scripts/build-countries.mjs` into `public/mapdata/`.
+Visa categories come from the passport-index dataset (TN passport row);
+known visa fees + Schengen list live in `src/ui/countryPanel.js`
+(`KNOWN_FEES`, `SCHENGEN`). Best-season heuristic: `seasons()` in the build
+script.
+
+### Rebuilding generated data
+
+```bash
+node scripts/build-countries.mjs      # country polygons, facts, visa, FX snapshot
+node scripts/build-labels.mjs         # curated country/city map labels
+node scripts/build-airport-index.mjs  # airport autocomplete index
+bash  scripts/fetch-assets.sh         # ~250 flag SVGs
+```
+
+Downloads are cached in `.build-cache/` (gitignored) — delete a file there to
+force a re-download. GitHub raw rate-limits aggressively; scripts already use
+jsdelivr mirrors where possible.
+
+---
+
+## Project layout
+
+```
+src/
+  lib/        pure logic (tested): loader/validation, geo math, stats,
+              filters, exporter, media helpers
+  map/        MapLibre: base map + curated labels (map.js), flight lines +
+              interactions (flights.js), replay animation (replay.js)
+  ui/         DOM panels: sidebar, filter bar, detail/city/country cards,
+              add/edit form, stats, lightbox, error banner
+  state.js    tiny pub/sub store
+  data/       flights.json (yours) + airports-index.json (generated)
+public/
+  flags/      country flag SVGs        media/     your photos & videos
+  mapdata/    generated country/label/FX data
+scripts/      data build scripts       tests/     vitest suites
+```
+
+More depth (data-merge semantics, perf rules, known traps): see `CLAUDE.md`.
+
+## Features cheat-sheet
+
+Click flight = details + highlight · click airport dot = city gallery ·
+click country = facts card + highlight · hover = glow/tooltips ·
+chips top-left = year/trip filters (stats follow) · ▶ = chronological replay
+(Esc stops) · sidebar `«` = collapse · Export = persist local changes ·
+blue-tinted countries = visited.
 
 ## Known limits
 
-- Airport "city" names come from the mwgg/Airports dataset and are sometimes
-  the district rather than the city (e.g. IST → "Arnavutkoy"). Chat-added
-  flights get clean names; form-added ones can be touched up in the exported
-  JSON.
-- No editing/deleting flights in the UI — edit `flights.json` directly.
+- Airport "city" names from the mwgg dataset are occasionally districts
+  (IST → "Arnavutkoy") — fix by hand in `flights.json`.
+- Visa data is a snapshot dataset; costs are estimates — verify before travel.
+- Avg income = GDP per capita ÷ 12, not survey salaries.
+- Map tiles and live FX need internet; the rest works offline.
