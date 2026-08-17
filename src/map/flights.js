@@ -65,11 +65,7 @@ export function setupFlightLayers(map, getState, handlers) {
         [e.point.x + pad, e.point.y + pad],
       ];
       const exact = map.queryRenderedFeatures(e.point, { layers: ['country-fill'] });
-      const near = map.queryRenderedFeatures(box, { layers: ['country-fill'] });
-      const nearOnly = near.filter(
-        (n) => !exact.some((x) => x.properties.iso2 === n.properties.iso2),
-      );
-      const hit = nearOnly[0] ?? exact[0]; // tiny neighbour beats the big polygon under the cursor
+      const hit = exact[0] ?? map.queryRenderedFeatures(box, { layers: ['country-fill'] })[0];
       if (hit) return handlers.onCountryClick(hit.properties.iso2);
     }
     handlers.onBackgroundClick();
