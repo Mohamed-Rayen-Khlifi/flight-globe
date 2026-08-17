@@ -13,7 +13,7 @@ const BASE_FLIGHT = {
   from: 'CDG',
   to: 'TUN',
   departure: '2026-08-14T18:35+02:00',
-  arrival: '2026-08-14T20:50+01:00',
+  arrival: '2026-08-14T19:50+01:00',
   durationMin: 999, // decoy: timestamps must win
   price: { amount: 142, currency: 'EUR' },
 };
