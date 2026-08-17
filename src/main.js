@@ -2,8 +2,8 @@ import { createStore } from './state.js';
 import { loadFlights } from './lib/loadFlights.js';
 import { exportDocument } from './lib/exportFlights.js';
 import { openAddFlightForm } from './ui/addFlightForm.js';
-import { initMap } from './map/map.js';
-import { renderFlights, flightBounds } from './map/flights.js';
+import { initMap, addCuratedLabels } from './map/map.js';
+import { setupFlightLayers, renderFlights, flightBounds } from './map/flights.js';
 import { mountDetailPanel } from './ui/detailPanel.js';
 import { mountSidebar } from './ui/sidebar.js';
 import { mountFilterBar } from './ui/filterBar.js';
@@ -13,6 +13,7 @@ import { mountCityPanel } from './ui/cityPanel.js';
 import flightsDoc from './data/flights.json';
 
 export const OVERLAY_KEY = 'flightGlobe.pendingFlights';
+export const DELETED_KEY = 'flightGlobe.deletedIds';
 
 export function readOverlay() {
   try {
@@ -23,9 +24,22 @@ export function readOverlay() {
   }
 }
 
+export function readDeleted() {
+  try {
+    return JSON.parse(localStorage.getItem(DELETED_KEY)) ?? [];
+  } catch {
+    return [];
+  }
+}
+
 function boot() {
+  // prune tombstones whose flight no longer exists canonically (export committed)
+  const canonicalIds = new Set(flightsDoc.flights.map((f) => f.id));
+  const pruned = readDeleted().filter((id) => canonicalIds.has(id));
+  localStorage.setItem(DELETED_KEY, JSON.stringify(pruned));
+
   const { overlay, corrupt } = readOverlay();
-  const { data, errors } = loadFlights(flightsDoc, overlay);
+  const { data, errors } = loadFlights(flightsDoc, overlay, readDeleted());
   if (corrupt) errors.push('Saved local flights are corrupt.');
 
   const store = createStore({
@@ -46,10 +60,10 @@ function boot() {
       store.set({ selectedId: id });
       const s = store.get();
       const f = s.data.flights.find((x) => x.id === id);
-      map.flyToBounds(flightBounds(f, s.data.airports), {
-        padding: [80, 80],
+      map.fitBounds(flightBounds(f, s.data.airports), {
+        padding: { top: 90, bottom: 90, left: 300, right: 340 },
         maxZoom: 7,
-        duration: 0.8,
+        duration: 900,
       });
     },
     onHover(id) {
@@ -58,17 +72,29 @@ function boot() {
     onCityClick(code) {
       if (code) store.set({ cityCode: code });
     },
+    onBackgroundClick() {
+      store.set({ selectedId: null, cityCode: null });
+    },
   };
 
-  map.on('click', () => store.set({ selectedId: null, cityCode: null }));
-
+  map.on('load', () => {
+    setupFlightLayers(map, () => store.get(), handlers);
+    addCuratedLabels(map);
+    renderFlights(map, store.get(), handlers);
+  });
   store.subscribe((s) => renderFlights(map, s, handlers));
-  renderFlights(map, store.get(), handlers);
 
-  mountDetailPanel(document.getElementById('detail-panel'), store);
+  mountDetailPanel(document.getElementById('detail-panel'), store, {
+    onDelete: (id) => deleteFlight(id),
+  });
   mountCityPanel(document.getElementById('city-panel'), store);
   mountFilterBar(document.getElementById('filter-bar'), store);
   mountStatsPanel(document.getElementById('stats-panel'), store);
+
+  const reloadData = () => {
+    const { data: d, errors: e } = loadFlights(flightsDoc, readOverlay().overlay, readDeleted());
+    store.set({ data: d, errors: e });
+  };
 
   const saveToOverlay = ({ flight, airports, newTrip }) => {
     const cur = readOverlay().overlay ?? { airports: {}, trips: [], flights: [] };
@@ -76,13 +102,26 @@ function boot() {
     cur.flights = [...(cur.flights ?? []), flight];
     if (newTrip) cur.trips = [...(cur.trips ?? []), newTrip];
     localStorage.setItem(OVERLAY_KEY, JSON.stringify(cur));
-    const { data: newData, errors: newErrors } = loadFlights(flightsDoc, cur);
-    store.set({ data: newData, errors: newErrors });
+    reloadData();
     handlers.onSelect(flight.id); // auto-select the new flight
   };
 
+  const deleteFlight = (id) => {
+    const cur = readOverlay().overlay;
+    if (cur?.flights?.some((f) => f.id === id)) {
+      // overlay flight: remove it outright
+      cur.flights = cur.flights.filter((f) => f.id !== id);
+      localStorage.setItem(OVERLAY_KEY, JSON.stringify(cur));
+    } else {
+      // canonical flight: tombstone until the exported file is committed
+      localStorage.setItem(DELETED_KEY, JSON.stringify([...new Set([...readDeleted(), id])]));
+    }
+    store.set({ selectedId: null });
+    reloadData();
+  };
+
   const exportJson = () => {
-    const doc = exportDocument(flightsDoc, readOverlay().overlay ?? {});
+    const doc = exportDocument(flightsDoc, readOverlay().overlay ?? {}, readDeleted());
     const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);

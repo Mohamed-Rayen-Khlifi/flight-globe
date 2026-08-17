@@ -12,12 +12,15 @@ export function mergeOverlayPruned(doc, overlay) {
   };
 }
 
-export function loadFlights(doc, overlay = null) {
+export function loadFlights(doc, overlay = null, deletedIds = []) {
   const errors = [];
+  const deleted = new Set(deletedIds);
   const airports = { ...(doc.airports ?? {}), ...(overlay?.airports ?? {}) };
   const trips = [...(doc.trips ?? []), ...(overlay?.trips ?? [])];
   const pruned = overlay ? mergeOverlayPruned(doc, overlay) : { flights: [] };
-  const rawFlights = [...(doc.flights ?? []), ...pruned.flights];
+  const rawFlights = [...(doc.flights ?? []), ...pruned.flights].filter(
+    (f) => !deleted.has(f.id),
+  );
 
   const flights = [];
   for (const raw of rawFlights) {

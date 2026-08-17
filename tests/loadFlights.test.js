@@ -89,6 +89,19 @@ describe('loadFlights', () => {
   });
 });
 
+describe('deletedIds', () => {
+  it('excludes deleted canonical and overlay flights', () => {
+    const overlay = { airports: {}, flights: [{ ...BASE_FLIGHT, id: 'ov-1' }] };
+    const { data } = loadFlights(doc([BASE_FLIGHT]), overlay, [BASE_FLIGHT.id]);
+    expect(data.flights.map((f) => f.id)).toEqual(['ov-1']);
+  });
+  it('deleted flights produce no errors', () => {
+    const broken = { ...BASE_FLIGHT, id: 'gone', to: 'XXX' };
+    const { errors } = loadFlights(doc([BASE_FLIGHT, broken]), null, ['gone']);
+    expect(errors).toEqual([]);
+  });
+});
+
 describe('media pass-through', () => {
   it('keeps media arrays on flights and airports', () => {
     const media = [{ file: 'a.jpg', caption: 'x' }];

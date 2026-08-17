@@ -167,6 +167,19 @@ html, body {
 }
 #detail-panel .dp-row .k { color: var(--text-dim); }
 
+#detail-panel .dp-delete {
+  width: 100%;
+  margin-top: 12px;
+  padding: 7px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 107, 107, 0.4);
+  background: rgba(255, 107, 107, 0.12);
+  color: var(--danger);
+  font-size: 12px;
+  cursor: pointer;
+}
+#detail-panel .dp-delete:hover { background: rgba(255, 107, 107, 0.25); }
+
 /* ---- stats panel ---- */
 #stats-panel {
   position: fixed;
@@ -290,8 +303,16 @@ html, body {
 #lightbox .lb-prev { left: 16px; top: 50%; transform: translateY(-50%); }
 #lightbox .lb-next { right: 16px; top: 50%; transform: translateY(-50%); }
 
-/* ---- map endpoint labels ---- */
-.endpoint-anchor { background: none; border: none; }
+/* ---- map endpoint labels + tooltip ---- */
+.flight-tooltip .maplibregl-popup-content {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.flight-tooltip .maplibregl-popup-tip { display: none; }
 .endpoint-label {
   display: flex;
   align-items: center;
@@ -303,7 +324,6 @@ html, body {
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
-  transform: translate(-50%, -130%);
 }
 .endpoint-label img { width: 20px; border-radius: 3px; }
 

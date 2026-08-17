@@ -50,4 +50,10 @@ describe('exportDocument', () => {
   it('round-trips through loadFlights with zero errors', () => {
     expect(loadFlights(out).errors).toEqual([]);
   });
+
+  it('deletedIds excluded, their orphaned airports dropped', () => {
+    const del = exportDocument(canonical, overlay, ['o1']);
+    expect(del.flights.map((f) => f.id)).toEqual(['c1']);
+    expect(Object.keys(del.airports).sort()).toEqual(['CDG', 'TUN']);
+  });
 });

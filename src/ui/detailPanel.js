@@ -16,7 +16,7 @@ function fmtDuration(min) {
   return `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, '0')}m`;
 }
 
-export function mountDetailPanel(el, store) {
+export function mountDetailPanel(el, store, actions = {}) {
   let last = null;
   const render = (s) => {
     // only selectedId/data changes matter — hover churn must not rebuild DOM
@@ -58,6 +58,21 @@ export function mountDetailPanel(el, store) {
       ${rows.map(([k, v]) => `<div class="dp-row"><span class="k">${k}</span><span>${esc(v)}</span></div>`).join('')}
     `;
     renderGallery(el, f.media, 'flights', f.id);
+    if (actions.onDelete) {
+      const btn = document.createElement('button');
+      btn.className = 'dp-delete';
+      btn.textContent = 'Delete flight';
+      btn.onclick = () => {
+        if (btn.dataset.armed) return actions.onDelete(f.id);
+        btn.dataset.armed = '1';
+        btn.textContent = 'Click again to confirm';
+        setTimeout(() => {
+          delete btn.dataset.armed;
+          btn.textContent = 'Delete flight';
+        }, 3000);
+      };
+      el.appendChild(btn);
+    }
     el.classList.remove('hidden');
     el.querySelector('.dp-close').onclick = () => store.set({ selectedId: null });
   };

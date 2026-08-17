@@ -64,10 +64,21 @@ bash scripts/fetch-assets.sh          # flags
 node scripts/build-airport-index.mjs  # airport autocomplete index
 ```
 
-The base map streams CARTO Voyager raster tiles (free, no API key) — the one
-thing that needs network at runtime. Flights render as white-cased colored
-great-circle polylines; hover for a route tooltip, click an airport dot for
-its city gallery.
+The base map is MapLibre GL with OpenFreeMap vector tiles (free, no API key) —
+the one thing that needs network at runtime. Fluid fractional zoom at native
+refresh rate. The style's own city labels are replaced by a curated set:
+each country shows its capital plus its 5 biggest cities, with the
+local-language name under the English one (Rome/Roma, Tunis/تونس). Street
+names return at deep zoom. Flights render as white-cased colored great-circle
+lines; hover for a route tooltip, click an airport dot for its city gallery.
+
+Rebuild the curated labels with `node scripts/build-labels.mjs`.
+
+**Deleting flights:** "Delete flight" in the detail panel (click twice to
+confirm). Form-added flights are removed outright; flights from
+`flights.json` are tombstoned in localStorage and disappear from view, stats
+and exports — replace `flights.json` with a fresh export to make it
+permanent.
 
 ## Tests
 

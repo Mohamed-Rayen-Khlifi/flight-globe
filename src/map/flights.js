@@ -1,7 +1,7 @@
-// Flight polylines + airport markers on the Leaflet map.
-// renderFlights(map, state, handlers) is idempotent: layers are rebuilt only
-// when the visible flight set changes; hover/selection just restyles in place.
-import L from 'leaflet';
+// Flight lines + airport dots + endpoint flag pills on the MapLibre map.
+// Geometry sources rebuild only when the visible flight set changes; state
+// changes (hover/selection) just update paint expressions — cheap and smooth.
+import * as maplibregl from 'maplibre-gl';
 import { applyFilter } from '../lib/filters.js';
 import { greatCirclePoints } from '../lib/geo.js';
 
@@ -14,118 +14,147 @@ export function tripColor(flight, trips) {
   return DEFAULT_COLORS[key % DEFAULT_COLORS.length];
 }
 
-const styleFor = (state, id, color) => {
-  const selected = state.selectedId === id;
-  const hovered = state.hoveredId === id;
-  const dimmed = state.selectedId != null && !selected;
-  return {
-    color,
-    weight: selected ? 5 : hovered ? 4 : 2.5,
-    opacity: dimmed ? 0.2 : selected ? 1 : hovered ? 0.95 : 0.75,
-  };
-};
-
-const flightLayers = new Map(); // flight id → { line, casing, color }
-let airportLayer = null;
-let labelLayer = null;
 let lastKey = '';
+let endpointMarkers = [];
+let hoverPopup = null;
+
+export function setupFlightLayers(map, getState, handlers) {
+  map.addSource('flights', { type: 'geojson', data: emptyFC() });
+  map.addSource('airports', { type: 'geojson', data: emptyFC() });
+
+  map.addLayer({
+    id: 'flight-casing',
+    type: 'line',
+    source: 'flights',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#ffffff', 'line-width': 7, 'line-opacity': 0.6 },
+  });
+  map.addLayer({
+    id: 'flight-lines',
+    type: 'line',
+    source: 'flights',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': ['get', 'color'], 'line-width': 3, 'line-opacity': 0.85 },
+  });
+  map.addLayer({
+    id: 'airport-dots',
+    type: 'circle',
+    source: 'airports',
+    paint: {
+      'circle-radius': 5.5,
+      'circle-color': '#1a56c4',
+      'circle-stroke-color': '#ffffff',
+      'circle-stroke-width': 2,
+    },
+  });
+
+  // One click handler, priority: airport dot → flight line → background.
+  map.on('click', (e) => {
+    const dots = map.queryRenderedFeatures(e.point, { layers: ['airport-dots'] });
+    if (dots.length) return handlers.onCityClick(dots[0].properties.code);
+    const lines = map.queryRenderedFeatures(e.point, { layers: ['flight-lines'] });
+    if (lines.length) return handlers.onSelect(lines[0].properties.id);
+    handlers.onBackgroundClick();
+  });
+
+  map.on('mousemove', (e) => {
+    const hits = map.queryRenderedFeatures(e.point, { layers: ['flight-lines', 'airport-dots'] });
+    map.getCanvas().style.cursor = hits.length ? 'pointer' : '';
+    const line = hits.find((h) => h.layer.id === 'flight-lines');
+    const id = line ? line.properties.id : null;
+    handlers.onHover(id);
+    if (line) {
+      hoverPopup ??= new maplibregl.Popup({
+        closeButton: false,
+        closeOnClick: false,
+        offset: 12,
+        className: 'flight-tooltip',
+      });
+      hoverPopup.setLngLat(e.lngLat).setHTML(line.properties.tooltip).addTo(map);
+    } else {
+      hoverPopup?.remove();
+    }
+  });
+}
 
 export function renderFlights(map, state, handlers) {
+  if (!map.getSource('flights')) return; // style not loaded yet
   const { airports, trips, flights } = state.data;
   const visible = applyFilter(flights, state.filter);
 
-  // Rebuild layers only when the visible set changes.
   const key = visible.map((f) => f.id).join('|');
   if (key !== lastKey) {
     lastKey = key;
-    for (const { line, casing } of flightLayers.values()) {
-      line.remove();
-      casing.remove();
-    }
-    flightLayers.clear();
-    airportLayer?.remove();
-
-    for (const f of visible) {
-      const from = airports[f.from];
-      const to = airports[f.to];
-      const pts = greatCirclePoints(
-        { lat: from.lat, lon: from.lon },
-        { lat: to.lat, lon: to.lon },
-        64,
-      ).map((p) => [p.lat, p.lon]);
-      const color = tripColor(f, trips);
-
-      // white casing under the colored line — Google-style legibility on any tile
-      const casing = L.polyline(pts, { color: '#ffffff', weight: 6, opacity: 0.55, interactive: false });
-      const line = L.polyline(pts, styleFor(state, f.id, color));
-      line.on('click', (e) => {
-        L.DomEvent.stopPropagation(e);
-        handlers.onSelect(f.id);
-      });
-      line.on('mouseover', () => handlers.onHover(f.id));
-      line.on('mouseout', () => handlers.onHover(null));
-      line.bindTooltip(tooltipHtml(f, airports), { sticky: true, opacity: 0.95 });
-      casing.addTo(map);
-      line.addTo(map);
-      flightLayers.set(f.id, { line, casing, color });
-    }
-
-    airportLayer = L.layerGroup(
-      [...new Set(visible.flatMap((f) => [f.from, f.to]))].map((code) => {
-        const ap = airports[code];
-        const dot = L.circleMarker([ap.lat, ap.lon], {
-          radius: 5,
-          color: '#ffffff',
-          weight: 2,
-          fillColor: '#1a56c4',
-          fillOpacity: 1,
-        });
-        dot.bindTooltip(`<b>${esc(ap.city)}</b> (${esc(code)})`);
-        dot.on('click', (e) => {
-          L.DomEvent.stopPropagation(e);
-          handlers.onCityClick(code);
-        });
-        return dot;
+    map.getSource('flights').setData({
+      type: 'FeatureCollection',
+      features: visible.map((f) => {
+        const from = airports[f.from];
+        const to = airports[f.to];
+        const pts = greatCirclePoints(
+          { lat: from.lat, lon: from.lon },
+          { lat: to.lat, lon: to.lon },
+          64,
+        ).map((p) => [p.lon, p.lat]);
+        return {
+          type: 'Feature',
+          geometry: { type: 'LineString', coordinates: pts },
+          properties: { id: f.id, color: tripColor(f, trips), tooltip: tooltipHtml(f, airports) },
+        };
       }),
-    ).addTo(map);
+    });
+    map.getSource('airports').setData({
+      type: 'FeatureCollection',
+      features: [...new Set(visible.flatMap((f) => [f.from, f.to]))].map((code) => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [airports[code].lon, airports[code].lat] },
+        properties: { code },
+      })),
+    });
   }
 
-  // Restyle in place (cheap) — runs on every state change.
-  for (const [id, { line, color }] of flightLayers) {
-    line.setStyle(styleFor(state, id, color));
-    if (state.selectedId === id) line.bringToFront();
-  }
+  // Paint-only updates for hover/selection — no geometry churn.
+  const sel = state.selectedId ?? '';
+  const hov = state.hoveredId ?? '';
+  map.setPaintProperty('flight-lines', 'line-width', [
+    'case', ['==', ['get', 'id'], sel], 5, ['==', ['get', 'id'], hov], 4, 3,
+  ]);
+  map.setPaintProperty('flight-lines', 'line-opacity', [
+    'case',
+    ['==', ['get', 'id'], sel], 1,
+    ['==', ['get', 'id'], hov], 0.95,
+    sel ? 0.18 : 0.85,
+  ]);
+  map.setPaintProperty('flight-casing', 'line-opacity', [
+    'case', ['any', ['==', ['get', 'id'], sel], ['==', ['get', 'id'], hov]], 0.9, sel ? 0.1 : 0.6,
+  ]);
 
   renderEndpointLabels(map, state);
 }
 
-// Flag + city pills pinned at the selected flight's endpoints.
 function renderEndpointLabels(map, state) {
-  labelLayer?.remove();
-  labelLayer = null;
+  endpointMarkers.forEach((m) => m.remove());
+  endpointMarkers = [];
   const f = state.data.flights.find((x) => x.id === state.selectedId);
   if (!f) return;
-  labelLayer = L.layerGroup(
-    [f.from, f.to].map((code) => {
-      const ap = state.data.airports[code];
-      // inline width: leaflet.css forces marker-pane img { width: auto } with
-      // higher specificity than our stylesheet
-      const html = `<div class="endpoint-label"><img src="/flags/${ap.countryCode}.svg"
-        style="width:20px;border-radius:3px"
-        onerror="this.replaceWith('${ap.countryCode.toUpperCase()}')"> ${esc(ap.city)}</div>`;
-      return L.marker([ap.lat, ap.lon], {
-        icon: L.divIcon({ className: 'endpoint-anchor', html, iconSize: null }),
-        interactive: false,
-      });
-    }),
-  ).addTo(map);
+  endpointMarkers = [f.from, f.to].map((code) => {
+    const ap = state.data.airports[code];
+    const el = document.createElement('div');
+    el.className = 'endpoint-label';
+    el.innerHTML = `<img src="/flags/${ap.countryCode}.svg" style="width:20px;border-radius:3px"
+      onerror="this.replaceWith('${ap.countryCode.toUpperCase()}')"> ${esc(ap.city)}`;
+    return new maplibregl.Marker({ element: el, anchor: 'bottom', offset: [0, -10] })
+      .setLngLat([ap.lon, ap.lat])
+      .addTo(map);
+  });
 }
 
 export function flightBounds(f, airports) {
   const from = airports[f.from];
   const to = airports[f.to];
   const pts = greatCirclePoints({ lat: from.lat, lon: from.lon }, { lat: to.lat, lon: to.lon }, 16);
-  return L.latLngBounds(pts.map((p) => [p.lat, p.lon]));
+  const bounds = new maplibregl.LngLatBounds();
+  pts.forEach((p) => bounds.extend([p.lon, p.lat]));
+  return bounds;
 }
 
 function tooltipHtml(f, airports) {
@@ -133,4 +162,5 @@ function tooltipHtml(f, airports) {
   return `<b>${num}${esc(airports[f.from].city)} → ${esc(airports[f.to].city)}</b><br>${f.date}`;
 }
 
+const emptyFC = () => ({ type: 'FeatureCollection', features: [] });
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
