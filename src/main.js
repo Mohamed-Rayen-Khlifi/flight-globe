@@ -1,1 +1,74 @@
-console.log('flight-globe');
+import { createStore } from './state.js';
+import { loadFlights } from './lib/loadFlights.js';
+import { midpoint } from './lib/geo.js';
+import { initGlobe } from './globe/globe.js';
+import { renderArcs } from './globe/arcs.js';
+import flightsDoc from './data/flights.json';
+
+export const OVERLAY_KEY = 'flightGlobe.pendingFlights';
+
+export function readOverlay() {
+  try {
+    const raw = localStorage.getItem(OVERLAY_KEY);
+    return { overlay: raw ? JSON.parse(raw) : null, corrupt: false };
+  } catch {
+    return { overlay: null, corrupt: true };
+  }
+}
+
+function boot() {
+  if (!window.WebGLRenderingContext) {
+    document.getElementById('globe').innerHTML =
+      '<p style="text-align:center;margin-top:40vh">This app needs WebGL, which your browser does not support.</p>';
+    return;
+  }
+
+  const { overlay, corrupt } = readOverlay();
+  const { data, errors } = loadFlights(flightsDoc, overlay);
+  if (corrupt) errors.push('Saved local flights are corrupt.');
+
+  const store = createStore({
+    data,
+    errors,
+    overlayCorrupt: corrupt,
+    selectedId: null,
+    hoveredId: null,
+    filter: { year: null, tripId: null },
+  });
+
+  const globe = initGlobe(document.getElementById('globe'));
+
+  const handlers = {
+    onArcClick(id) {
+      if (!id) return;
+      store.set({ selectedId: id });
+      const f = store.get().data.flights.find((x) => x.id === id);
+      const a = store.get().data.airports;
+      const m = midpoint(
+        { lat: a[f.from].lat, lon: a[f.from].lon },
+        { lat: a[f.to].lat, lon: a[f.to].lon },
+      );
+      globe.pointOfView({ lat: m.lat, lng: m.lon, altitude: 1.6 }, 800);
+    },
+    onHover(id) {
+      if (store.get().hoveredId !== id) store.set({ hoveredId: id });
+      document.getElementById('globe').style.cursor = id ? 'pointer' : 'grab';
+    },
+    onBackgroundClick() {
+      store.set({ selectedId: null });
+    },
+  };
+
+  store.subscribe((s) => renderArcs(globe, s, handlers));
+  renderArcs(globe, store.get(), handlers);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') store.set({ selectedId: null });
+  });
+
+  return { store, globe, handlers };
+}
+
+const app = boot();
+window.__app = app; // dev/testing handle
+export { app };
