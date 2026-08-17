@@ -68,24 +68,6 @@ export function setVisitedCountries(map, visitedIso2) {
   ]);
 }
 
-// Soft night-side shading, refreshed every minute.
-export async function addNightLayer(map) {
-  const { nightPolygon } = await import('../lib/solar.js');
-  map.addSource('night', { type: 'geojson', data: nightPolygon(new Date()) });
-  const before = map.getStyle().layers.find((l) => l.type === 'symbol')?.id;
-  map.addLayer(
-    {
-      id: 'night-shade',
-      type: 'fill',
-      source: 'night',
-      paint: { 'fill-color': '#0b1430', 'fill-opacity': 0.16 },
-    },
-    before,
-  );
-  setInterval(() => {
-    map.getSource('night')?.setData(nightPolygon(new Date()));
-  }, 60_000);
-}
 
 // English name with local-language second line when the data provides one.
 const BILINGUAL_TEXT = [

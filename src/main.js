@@ -2,7 +2,7 @@ import { createStore } from './state.js';
 import { loadFlights } from './lib/loadFlights.js';
 import { exportDocument } from './lib/exportFlights.js';
 import { openAddFlightForm } from './ui/addFlightForm.js';
-import { initMap, addCuratedLabels, addCountryLayer, addNightLayer } from './map/map.js';
+import { initMap, addCuratedLabels, addCountryLayer } from './map/map.js';
 import { startReplay } from './map/replay.js';
 import { applyFilter } from './lib/filters.js';
 import { mountCountryPanel } from './ui/countryPanel.js';
@@ -89,7 +89,6 @@ function boot() {
     setupFlightLayers(map, () => store.get(), handlers);
     addCuratedLabels(map);
     await addCountryLayer(map);
-    addNightLayer(map);
     renderFlights(map, store.get(), handlers);
   });
   store.subscribe((s) => renderFlights(map, s, handlers));
