@@ -19,7 +19,6 @@ export function initMap(el) {
     maxZoom: 18,
     attributionControl: { compact: true },
   });
-  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-left');
 
   map.on('style.load', () => curateLabels(map));
   return map;
