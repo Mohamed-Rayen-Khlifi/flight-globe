@@ -1,6 +1,8 @@
 import { createStore } from './state.js';
 import { loadFlights } from './lib/loadFlights.js';
+import { exportDocument } from './lib/exportFlights.js';
 import { midpoint } from './lib/geo.js';
+import { openAddFlightForm } from './ui/addFlightForm.js';
 import { initGlobe } from './globe/globe.js';
 import { renderArcs } from './globe/arcs.js';
 import { mountDetailPanel } from './ui/detailPanel.js';
@@ -70,10 +72,31 @@ function boot() {
   mountDetailPanel(document.getElementById('detail-panel'), store);
   mountFilterBar(document.getElementById('filter-bar'), store);
   mountStatsPanel(document.getElementById('stats-panel'), store);
+  const saveToOverlay = ({ flight, airports, newTrip }) => {
+    const cur = readOverlay().overlay ?? { airports: {}, trips: [], flights: [] };
+    cur.airports = { ...cur.airports, ...airports };
+    cur.flights = [...(cur.flights ?? []), flight];
+    if (newTrip) cur.trips = [...(cur.trips ?? []), newTrip];
+    localStorage.setItem(OVERLAY_KEY, JSON.stringify(cur));
+    const { data: newData, errors: newErrors } = loadFlights(flightsDoc, cur);
+    store.set({ data: newData, errors: newErrors });
+    handlers.onArcClick(flight.id); // auto-select the new arc
+  };
+
+  const exportJson = () => {
+    const doc = exportDocument(flightsDoc, readOverlay().overlay ?? {});
+    const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'flights.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
   mountSidebar(document.getElementById('sidebar'), store, {
     onSelect: (id) => handlers.onArcClick(id),
-    onAddFlight: () => {}, // wired in Task 9
-    onExport: () => {}, // wired in Task 9
+    onAddFlight: () => openAddFlightForm(store, { onSaved: saveToOverlay }),
+    onExport: exportJson,
   });
   mountErrorBanner(document.getElementById('error-banner'), store, {
     onDiscardOverlay: () => {
