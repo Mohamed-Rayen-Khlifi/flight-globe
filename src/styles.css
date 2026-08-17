@@ -264,7 +264,7 @@ html, body {
 
 /* ---- narrow screens ---- */
 @media (max-width: 760px) {
-  #sidebar { width: 200px; }
-  #detail-panel { width: 260px; }
-  #stats-panel { grid-template-columns: repeat(2, auto); }
+  #sidebar { width: 190px; bottom: auto; max-height: 42vh; }
+  #detail-panel { width: min(260px, calc(100vw - 28px)); }
+  #stats-panel { grid-template-columns: repeat(2, auto); left: 14px; right: auto; }
 }
