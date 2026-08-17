@@ -3,6 +3,11 @@ import { loadFlights } from './lib/loadFlights.js';
 import { midpoint } from './lib/geo.js';
 import { initGlobe } from './globe/globe.js';
 import { renderArcs } from './globe/arcs.js';
+import { mountDetailPanel } from './ui/detailPanel.js';
+import { mountSidebar } from './ui/sidebar.js';
+import { mountFilterBar } from './ui/filterBar.js';
+import { mountStatsPanel } from './ui/statsPanel.js';
+import { mountErrorBanner } from './ui/errorBanner.js';
 import flightsDoc from './data/flights.json';
 
 export const OVERLAY_KEY = 'flightGlobe.pendingFlights';
@@ -61,6 +66,21 @@ function boot() {
 
   store.subscribe((s) => renderArcs(globe, s, handlers));
   renderArcs(globe, store.get(), handlers);
+
+  mountDetailPanel(document.getElementById('detail-panel'), store);
+  mountFilterBar(document.getElementById('filter-bar'), store);
+  mountStatsPanel(document.getElementById('stats-panel'), store);
+  mountSidebar(document.getElementById('sidebar'), store, {
+    onSelect: (id) => handlers.onArcClick(id),
+    onAddFlight: () => {}, // wired in Task 9
+    onExport: () => {}, // wired in Task 9
+  });
+  mountErrorBanner(document.getElementById('error-banner'), store, {
+    onDiscardOverlay: () => {
+      localStorage.removeItem(OVERLAY_KEY);
+      location.reload();
+    },
+  });
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') store.set({ selectedId: null });
