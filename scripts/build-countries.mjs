@@ -70,9 +70,10 @@ for (const f of ne.features) {
     gdpMd,
     languages: r ? Object.values(r.languages ?? {}) : [],
     currencies: r
-      ? Object.entries(r.currencies ?? {}).map(
-          ([code, c]) => `${c.name}${c.symbol ? ` (${c.symbol})` : ''} — ${code}`,
-        )
+      ? Object.entries(r.currencies ?? {}).map(([code, c]) => ({
+          code,
+          label: `${c.name}${c.symbol ? ` (${c.symbol})` : ''} — ${code}`,
+        }))
       : [],
     subregion,
     seasons: seasons(labelLat),
@@ -88,6 +89,22 @@ function fmtPop(n) {
   if (n >= 1e9) return `${(n / 1e9).toFixed(1)} billion`;
   if (n >= 1e6) return `${(n / 1e6).toFixed(1)} million`;
   return `${Math.round(n / 1000)} thousand`;
+}
+
+// FX snapshot: TND → all currencies (offline fallback; the app fetches live
+// rates at runtime and caches them for a day).
+try {
+  const fxRes = await fetch('https://open.er-api.com/v6/latest/TND');
+  const fx = await fxRes.json();
+  if (fx.result === 'success') {
+    writeFileSync(
+      'public/mapdata/fx-tnd.json',
+      JSON.stringify({ date: fx.time_last_update_utc, rates: fx.rates }),
+    );
+    console.log(`fx snapshot: ${Object.keys(fx.rates).length} currencies`);
+  }
+} catch (e) {
+  console.warn('fx snapshot skipped:', e.message);
 }
 
 writeFileSync(

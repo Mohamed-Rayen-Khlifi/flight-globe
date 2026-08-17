@@ -10,6 +10,36 @@ async function getInfo() {
   return infoCache;
 }
 
+// TND exchange rates: live (cached 24h in localStorage) → bundled snapshot.
+const FX_KEY = 'flightGlobe.fxTnd';
+let fxCache = null;
+async function getFx() {
+  if (fxCache) return fxCache;
+  try {
+    const stored = JSON.parse(localStorage.getItem(FX_KEY));
+    if (stored && Date.now() - stored.ts < 24 * 3600e3) return (fxCache = stored.rates);
+  } catch {}
+  try {
+    const res = await fetch('https://open.er-api.com/v6/latest/TND');
+    const fx = await res.json();
+    if (fx.result === 'success') {
+      localStorage.setItem(FX_KEY, JSON.stringify({ ts: Date.now(), rates: fx.rates }));
+      return (fxCache = fx.rates);
+    }
+  } catch {}
+  try {
+    const res = await fetch('/mapdata/fx-tnd.json'); // offline snapshot
+    if (res.ok) return (fxCache = (await res.json()).rates);
+  } catch {}
+  return (fxCache = {});
+}
+
+function fmtFx(amount) {
+  if (amount >= 1000) return Math.round(amount).toLocaleString('en');
+  if (amount >= 10) return amount.toFixed(1);
+  return amount.toFixed(2);
+}
+
 const fmtPop = (n) =>
   n >= 1e9 ? `${(n / 1e9).toFixed(2)} B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n?.toLocaleString('en');
 const fmtGdp = (md) =>
@@ -25,18 +55,26 @@ export function mountCountryPanel(el, store) {
       el.classList.add('hidden');
       return;
     }
-    const info = (await getInfo())[iso2];
+    const [infoAll, fx] = await Promise.all([getInfo(), getFx()]);
+    if (s.countryCode !== iso2) return; // stale async render
+    const info = infoAll[iso2];
     if (!info) {
       el.classList.add('hidden');
       return;
     }
+
+    const currencyLabels = (info.currencies ?? []).map((c) => c.label ?? c);
+    const fxLines = (info.currencies ?? [])
+      .filter((c) => c.code && c.code !== 'TND' && fx[c.code])
+      .map((c) => `10 TND ≈ ${fmtFx(fx[c.code] * 10)} ${c.code}`);
 
     const rows = [
       info.capital && ['Capital', info.capital],
       info.pop && ['Population', fmtPop(info.pop)],
       info.gdpMd && ['GDP', fmtGdp(info.gdpMd)],
       info.languages?.length && ['Languages', info.languages.join(', ')],
-      info.currencies?.length && ['Currency', info.currencies.join(', ')],
+      currencyLabels.length && ['Currency', currencyLabels.join(', ')],
+      fxLines.length && ['10 TND buys', fxLines.join(' · ')],
       info.subregion && ['Region', info.subregion],
     ].filter(Boolean);
 
