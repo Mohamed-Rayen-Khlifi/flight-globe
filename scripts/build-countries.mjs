@@ -3,10 +3,22 @@
 //  - public/mapdata/countries-info.json (facts card data, keyed by iso2)
 // Sources: Natural Earth 50m (geometry, GDP, population) + REST Countries
 // (capital, languages, currencies). Run: node scripts/build-countries.mjs
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 
 const NE = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson';
 mkdirSync('public/mapdata', { recursive: true });
+mkdirSync('.build-cache', { recursive: true });
+
+// Static datasets: cache on disk forever (also dodges GitHub raw rate limits).
+async function cachedJson(url, name) {
+  const path = `.build-cache/${name}.json`;
+  if (existsSync(path)) return JSON.parse(readFileSync(path, 'utf8'));
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${name}: ${res.status}`);
+  const data = await res.json();
+  writeFileSync(path, JSON.stringify(data));
+  return data;
+}
 
 const prop = (o, ...keys) => {
   for (const k of keys) {
@@ -17,16 +29,34 @@ const prop = (o, ...keys) => {
   return null;
 };
 
-const neRes = await fetch(`${NE}/ne_50m_admin_0_countries.geojson`);
-if (!neRes.ok) throw new Error(`NE: ${neRes.status}`);
-const ne = await neRes.json();
+const ne = await cachedJson(`${NE}/ne_50m_admin_0_countries.geojson`, 'ne-admin0');
+
+// top cities per country (by population, capital excluded) for the "cities
+// to visit" row — grouped by NE's ADM0_A3 code
+const ppJson = await cachedJson(`${NE}/ne_50m_populated_places.geojson`, 'ne-places');
+const citiesByA3 = new Map();
+for (const f of ppJson.features) {
+  const p = f.properties;
+  const a3 = prop(p, 'adm0_a3') ?? prop(p, 'sov_a3');
+  const name = prop(p, 'name_en') ?? prop(p, 'name');
+  if (!a3 || !name) continue;
+  if (!citiesByA3.has(a3)) citiesByA3.set(a3, []);
+  citiesByA3.get(a3).push({
+    name,
+    pop: prop(p, 'pop_max') ?? 0,
+    cap: prop(p, 'featurecla') === 'Admin-0 capital',
+  });
+}
 
 // mledoze/countries: static, free country facts (capital, languages, currencies)
-const rcRes = await fetch(
-  'https://raw.githubusercontent.com/mledoze/countries/master/countries.json',
+const rc = new Map(
+  (
+    await cachedJson(
+      'https://cdn.jsdelivr.net/gh/mledoze/countries@master/countries.json',
+      'mledoze-countries',
+    )
+  ).map((c) => [c.cca2.toLowerCase(), c]),
 );
-if (!rcRes.ok) throw new Error(`mledoze/countries: ${rcRes.status}`);
-const rc = new Map((await rcRes.json()).map((c) => [c.cca2.toLowerCase(), c]));
 
 // Coarse best-season heuristic from the label point latitude.
 function seasons(lat) {
@@ -76,6 +106,11 @@ for (const f of ne.features) {
         }))
       : [],
     subregion,
+    topCities: (citiesByA3.get(prop(p, 'adm0_a3')) ?? [])
+      .filter((c) => !c.cap)
+      .sort((a, b) => b.pop - a.pop)
+      .slice(0, 4)
+      .map((c) => c.name),
     seasons: seasons(labelLat),
     blurb:
       `${name} is a country in ${subregion || 'the world'}` +

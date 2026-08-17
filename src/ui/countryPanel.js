@@ -68,13 +68,21 @@ export function mountCountryPanel(el, store) {
       .filter((c) => c.code && c.code !== 'TND' && fx[c.code])
       .map((c) => `10 TND ≈ ${fmtFx(fx[c.code] * 10)} ${c.code}`);
 
+    // rough monthly income: GDP per capita / 12, in TND via the USD rate
+    let salaryTnd = null;
+    if (info.gdpMd && info.pop && fx.USD) {
+      salaryTnd = (info.gdpMd * 1e6) / info.pop / 12 / fx.USD;
+    }
+
     const rows = [
       info.capital && ['Capital', info.capital],
       info.pop && ['Population', fmtPop(info.pop)],
       info.gdpMd && ['GDP', fmtGdp(info.gdpMd)],
+      salaryTnd && ['Avg income (est.)', `≈ ${Math.round(salaryTnd).toLocaleString('en')} TND/mo`],
       info.languages?.length && ['Languages', info.languages.join(', ')],
       currencyLabels.length && ['Currency', currencyLabels.join(', ')],
       fxLines.length && ['10 TND buys', fxLines.join(' · ')],
+      info.topCities?.length && ['Cities to visit', info.topCities.join(', ')],
       info.subregion && ['Region', info.subregion],
     ].filter(Boolean);
 

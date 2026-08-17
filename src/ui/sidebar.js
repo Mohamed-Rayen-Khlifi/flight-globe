@@ -5,6 +5,13 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 export function mountSidebar(el, store, actions) {
   let lastListKey = null;
+  let collapsed = localStorage.getItem('flightGlobe.sidebarCollapsed') === '1';
+
+  const applyCollapsed = () => {
+    el.classList.toggle('collapsed', collapsed);
+    const btn = el.querySelector('.sidebar-toggle');
+    if (btn) btn.textContent = collapsed ? '»' : '«';
+  };
 
   const updateRowStates = (s) => {
     el.querySelectorAll('.flight-row').forEach((row) => {
@@ -53,15 +60,27 @@ export function mountSidebar(el, store, actions) {
       .join('');
 
     el.innerHTML = `
+      <div class="sidebar-head">
+        <span>✈ ${flights.length} flight${flights.length === 1 ? '' : 's'}</span>
+        <button class="sidebar-toggle" title="Collapse"></button>
+      </div>
       <div class="sidebar-actions">
-        <button id="btn-add">+ Add flight</button>
-        <button id="btn-export">Export flights.json</button>
+        <button id="btn-add">+ Add</button>
+        <button id="btn-export">Export</button>
+        <button id="btn-replay" title="Replay flights">▶</button>
       </div>
       <div class="flight-list">${groups || '<div class="year-head">No flights</div>'}</div>
     `;
 
+    el.querySelector('.sidebar-toggle').onclick = () => {
+      collapsed = !collapsed;
+      localStorage.setItem('flightGlobe.sidebarCollapsed', collapsed ? '1' : '0');
+      applyCollapsed();
+    };
+    applyCollapsed();
     el.querySelector('#btn-add').onclick = actions.onAddFlight;
     el.querySelector('#btn-export').onclick = actions.onExport;
+    el.querySelector('#btn-replay').onclick = actions.onReplay;
     el.querySelectorAll('.flight-row').forEach((row) => {
       row.onclick = () => actions.onSelect(row.dataset.id);
       row.onmouseenter = () => store.get().hoveredId !== row.dataset.id && store.set({ hoveredId: row.dataset.id });

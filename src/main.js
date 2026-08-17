@@ -2,7 +2,9 @@ import { createStore } from './state.js';
 import { loadFlights } from './lib/loadFlights.js';
 import { exportDocument } from './lib/exportFlights.js';
 import { openAddFlightForm } from './ui/addFlightForm.js';
-import { initMap, addCuratedLabels, addCountryLayer } from './map/map.js';
+import { initMap, addCuratedLabels, addCountryLayer, addNightLayer } from './map/map.js';
+import { startReplay } from './map/replay.js';
+import { applyFilter } from './lib/filters.js';
 import { mountCountryPanel } from './ui/countryPanel.js';
 import { setupFlightLayers, renderFlights, flightBounds } from './map/flights.js';
 import { mountDetailPanel } from './ui/detailPanel.js';
@@ -83,10 +85,11 @@ function boot() {
     },
   };
 
-  map.on('load', () => {
+  map.on('load', async () => {
     setupFlightLayers(map, () => store.get(), handlers);
     addCuratedLabels(map);
-    addCountryLayer(map);
+    await addCountryLayer(map);
+    addNightLayer(map);
     renderFlights(map, store.get(), handlers);
   });
   store.subscribe((s) => renderFlights(map, s, handlers));
@@ -138,10 +141,26 @@ function boot() {
     URL.revokeObjectURL(a.href);
   };
 
+  let stopReplay = null;
   mountSidebar(document.getElementById('sidebar'), store, {
     onSelect: (id) => handlers.onSelect(id),
     onAddFlight: () => openAddFlightForm(store, { onSaved: saveToOverlay }),
     onExport: exportJson,
+    onReplay: () => {
+      stopReplay?.();
+      const s = store.get();
+      const flights = applyFilter(s.data.flights, s.filter)
+        .slice()
+        .sort((a, b) => a.date.localeCompare(b.date));
+      store.set({ selectedId: null, cityCode: null, countryCode: null });
+      stopReplay = startReplay(map, flights, s.data.airports, {
+        onStep: (f) => store.set({ hoveredId: f.id }),
+        onDone: () => {
+          store.set({ hoveredId: null });
+          stopReplay = null;
+        },
+      });
+    },
   });
   mountErrorBanner(document.getElementById('error-banner'), store, {
     onDiscardOverlay: () => {
@@ -151,7 +170,10 @@ function boot() {
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') store.set({ selectedId: null, cityCode: null, countryCode: null });
+    if (e.key === 'Escape') {
+      stopReplay?.();
+      store.set({ selectedId: null, cityCode: null, countryCode: null });
+    }
   });
 
   return { store, map, handlers };

@@ -48,6 +48,15 @@ export function greatCirclePoints(a, b, n = 64) {
   return pts;
 }
 
+// Initial bearing from a to b in degrees (0 = north, 90 = east).
+export function bearingDeg(a, b) {
+  const la1 = rad(a.lat), la2 = rad(b.lat);
+  const dLon = rad(b.lon - a.lon);
+  const y = Math.sin(dLon) * Math.cos(la2);
+  const x = Math.cos(la1) * Math.sin(la2) - Math.sin(la1) * Math.cos(la2) * Math.cos(dLon);
+  return (deg(Math.atan2(y, x)) + 360) % 360;
+}
+
 // Great-circle midpoint via cartesian average.
 export function midpoint(a, b) {
   const la1 = rad(a.lat), lo1 = rad(a.lon);

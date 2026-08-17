@@ -4,6 +4,7 @@
 import * as maplibregl from 'maplibre-gl';
 import { applyFilter } from '../lib/filters.js';
 import { greatCirclePoints } from '../lib/geo.js';
+import { setVisitedCountries } from './map.js';
 
 const DEFAULT_COLORS = ['#4285f4', '#ea4335', '#34a853', '#a142f4', '#f9ab00', '#24c1e0'];
 
@@ -41,7 +42,8 @@ export function setupFlightLayers(map, getState, handlers) {
     type: 'circle',
     source: 'airports',
     paint: {
-      'circle-radius': 5.5,
+      // dot grows with visit count
+      'circle-radius': ['+', 4, ['*', 1.6, ['sqrt', ['get', 'count']]]],
       'circle-color': '#1a56c4',
       'circle-stroke-color': '#ffffff',
       'circle-stroke-width': 2,
@@ -106,15 +108,29 @@ export function renderFlights(map, state, handlers) {
         };
       }),
     });
+    const counts = new Map();
+    for (const f of visible) {
+      counts.set(f.from, (counts.get(f.from) ?? 0) + 1);
+      counts.set(f.to, (counts.get(f.to) ?? 0) + 1);
+    }
     map.getSource('airports').setData({
       type: 'FeatureCollection',
-      features: [...new Set(visible.flatMap((f) => [f.from, f.to]))].map((code) => ({
+      features: [...counts.entries()].map(([code, count]) => ({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: [airports[code].lon, airports[code].lat] },
-        properties: { code },
+        properties: { code, count },
       })),
     });
+
   }
+
+  // choropleth: tint countries touched by the visible flights (outside the
+  // key-guard — the country layer loads async and needs a later pass)
+  setVisitedCountries(map, [
+    ...new Set(
+      visible.flatMap((f) => [airports[f.from].countryCode, airports[f.to].countryCode]),
+    ),
+  ]);
 
   // Paint-only updates for hover/selection — no geometry churn.
   const sel = state.selectedId ?? '';

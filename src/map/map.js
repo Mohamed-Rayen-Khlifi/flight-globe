@@ -40,7 +40,7 @@ function curateLabels(map) {
   }
 }
 
-// Invisible country fill — pure hit-testing layer for country clicks.
+// Country fill: hit-testing for clicks + "visited" choropleth tint.
 export async function addCountryLayer(map) {
   const res = await fetch('/mapdata/countries.geojson');
   if (!res.ok) return;
@@ -51,10 +51,40 @@ export async function addCountryLayer(map) {
       id: 'country-fill',
       type: 'fill',
       source: 'countries',
-      paint: { 'fill-color': '#000000', 'fill-opacity': 0.008 },
+      paint: { 'fill-color': '#5aa2ff', 'fill-opacity': 0.008 },
     },
     before, // under all labels/roads so it never obscures anything
   );
+}
+
+// Tint countries you've landed in (visitedIso2: array of lowercase codes).
+export function setVisitedCountries(map, visitedIso2) {
+  if (!map.getLayer('country-fill')) return;
+  map.setPaintProperty('country-fill', 'fill-opacity', [
+    'case',
+    ['in', ['get', 'iso2'], ['literal', visitedIso2]],
+    0.14,
+    0.008,
+  ]);
+}
+
+// Soft night-side shading, refreshed every minute.
+export async function addNightLayer(map) {
+  const { nightPolygon } = await import('../lib/solar.js');
+  map.addSource('night', { type: 'geojson', data: nightPolygon(new Date()) });
+  const before = map.getStyle().layers.find((l) => l.type === 'symbol')?.id;
+  map.addLayer(
+    {
+      id: 'night-shade',
+      type: 'fill',
+      source: 'night',
+      paint: { 'fill-color': '#0b1430', 'fill-opacity': 0.16 },
+    },
+    before,
+  );
+  setInterval(() => {
+    map.getSource('night')?.setData(nightPolygon(new Date()));
+  }, 60_000);
 }
 
 // English name with local-language second line when the data provides one.

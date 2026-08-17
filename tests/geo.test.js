@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { haversineKm, midpoint, greatCirclePoints } from '../src/lib/geo.js';
+import { haversineKm, midpoint, greatCirclePoints, bearingDeg } from '../src/lib/geo.js';
 
 const JFK = { lat: 40.6413, lon: -73.7781 };
 const LHR = { lat: 51.47, lon: -0.4543 };
@@ -46,6 +46,15 @@ describe('greatCirclePoints', () => {
     const pts = greatCirclePoints(TUN, TUN, 8);
     expect(pts.every((p) => Math.abs(p.lat - TUN.lat) < 1e-6)).toBe(true);
   });
+});
+
+describe('bearingDeg', () => {
+  it('due east along the equator ≈ 90°', () =>
+    expect(bearingDeg({ lat: 0, lon: 0 }, { lat: 0, lon: 10 })).toBeCloseTo(90, 0));
+  it('due north ≈ 0°', () =>
+    expect(bearingDeg({ lat: 0, lon: 0 }, { lat: 10, lon: 0 })).toBeCloseTo(0, 0));
+  it('JFK→LHR initial bearing ≈ 51°', () =>
+    expect(bearingDeg(JFK, LHR)).toBeCloseTo(51, 0));
 });
 
 describe('midpoint', () => {

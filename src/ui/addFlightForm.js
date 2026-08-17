@@ -35,12 +35,12 @@ export async function openAddFlightForm(store, { onSaved }) {
         <div><label>Price *</label><input id="af-price" type="number" min="0" step="0.01" placeholder="0.00"></div>
         <div><label>Currency</label><select id="af-currency">${CURRENCIES.map((c) => `<option>${c}</option>`).join('')}</select></div>
       </div>
-      <details>
-        <summary>More details</summary>
-        <div class="row2">
-          <div><label>Flight number</label><input id="af-num" placeholder="TU 723"></div>
-          <div><label>Airline</label><input id="af-airline" placeholder="Tunisair"></div>
-        </div>
+      <div class="row2">
+        <div><label>Flight number</label><input id="af-num" placeholder="TU 723"></div>
+        <div><label>Airline</label><input id="af-airline" placeholder="Tunisair"></div>
+      </div>
+      <button type="button" id="af-more" class="more-toggle">More details ▾</button>
+      <div id="af-moresec" class="hidden">
         <label>Arrival time</label><input id="af-arrtime" type="time">
         <label>Trip</label>
         <select id="af-trip">
@@ -54,7 +54,7 @@ export async function openAddFlightForm(store, { onSaved }) {
           <div><label>Aircraft</label><input id="af-aircraft" placeholder="A320"></div>
         </div>
         <label>Note</label><input id="af-note">
-      </details>
+      </div>
       <div class="form-error hidden" id="af-error"></div>
       <div class="modal-actions">
         <button class="btn-cancel" id="af-cancel">Cancel</button>
@@ -68,6 +68,11 @@ export async function openAddFlightForm(store, { onSaved }) {
   attachAutocomplete($('af-from'), index, (ap) => (picked.from = ap));
   attachAutocomplete($('af-to'), index, (ap) => (picked.to = ap));
 
+  $('af-more').onclick = () => {
+    const sec = $('af-moresec');
+    const open = sec.classList.toggle('hidden');
+    $('af-more').textContent = open ? 'More details ▾' : 'Less details ▴';
+  };
   $('af-trip').onchange = () =>
     $('af-newtrip').classList.toggle('hidden', $('af-trip').value !== '__new__');
 
