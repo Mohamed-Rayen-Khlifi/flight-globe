@@ -1,5 +1,6 @@
 // Detail panel for the selected flight. mount(el, store).
 import { renderGallery } from './gallery.js';
+import { fmtDate } from '../lib/format.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -35,7 +36,7 @@ export function mountDetailPanel(el, store, actions = {}) {
     const trip = s.data.trips.find((t) => t.id === f.tripId);
 
     const rows = [
-      ['Date', f.date],
+      ['Date', fmtDate(f.date)],
       ['Departure', fmtTime(f.departure)],
       f.arrival && ['Arrival', fmtTime(f.arrival)],
       f.durationMin != null && ['Duration', fmtDuration(f.durationMin)],

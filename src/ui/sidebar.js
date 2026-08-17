@@ -1,5 +1,6 @@
 // Flight list sidebar. mount(el, store, { onAddFlight, onExport }).
 import { applyFilter } from '../lib/filters.js';
+import { fmtDate } from '../lib/format.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -51,7 +52,7 @@ export function mountSidebar(el, store, actions) {
             const num = f.flightNumber ? ` · ${esc(f.flightNumber)}` : '';
             return `<div class="flight-row" data-id="${esc(f.id)}">
               ${esc(A[f.from].city)} → ${esc(A[f.to].city)}
-              <div class="sub">${f.date}${num}</div>
+              <div class="sub">${fmtDate(f.date)}${num}</div>
             </div>`;
           })
           .join('')}

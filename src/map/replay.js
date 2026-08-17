@@ -1,6 +1,7 @@
 // Chronological flight replay: plane glyph flies each route in date order.
 import * as maplibregl from 'maplibre-gl';
 import { greatCirclePoints, bearingDeg, haversineKm } from '../lib/geo.js';
+import { fmtDate } from '../lib/format.js';
 import { flightBounds } from './flights.js';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -37,7 +38,7 @@ export function startReplay(map, flights, airports, { onStep, onDone }) {
         96,
       );
       onStep?.(f);
-      caption.textContent = `${f.date} · ${from.city} → ${to.city}${f.flightNumber ? ` · ${f.flightNumber}` : ''}`;
+      caption.textContent = `${fmtDate(f.date)} · ${from.city} → ${to.city}${f.flightNumber ? ` · ${f.flightNumber}` : ''}`;
 
       map.fitBounds(flightBounds(f, airports), {
         padding: { top: 90, bottom: 160, left: 240, right: 100 },

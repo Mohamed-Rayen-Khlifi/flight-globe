@@ -4,6 +4,7 @@
 import * as maplibregl from 'maplibre-gl';
 import { applyFilter } from '../lib/filters.js';
 import { greatCirclePoints } from '../lib/geo.js';
+import { fmtDate } from '../lib/format.js';
 import { setCountryPaint } from './map.js';
 
 const DEFAULT_COLORS = ['#4285f4', '#ea4335', '#34a853', '#a142f4', '#f9ab00', '#24c1e0'];
@@ -230,7 +231,7 @@ export function flightBounds(f, airports) {
 
 function tooltipHtml(f, airports) {
   const num = f.flightNumber ? `${esc(f.flightNumber)} · ` : '';
-  return `<b>${num}${esc(airports[f.from].city)} → ${esc(airports[f.to].city)}</b><br>${f.date}`;
+  return `<b>${num}${esc(airports[f.from].city)} → ${esc(airports[f.to].city)}</b><br>${fmtDate(f.date)}`;
 }
 
 const emptyFC = () => ({ type: 'FeatureCollection', features: [] });
