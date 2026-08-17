@@ -3,24 +3,29 @@ import { haversineKm } from './geo.js';
 
 const REQUIRED = ['id', 'date', 'from', 'to', 'departure', 'price'];
 
-// Overlay minus flights whose id already exists canonically (self-clearing localStorage).
+// Overlay minus flights whose canonical copy is identical (self-clearing
+// localStorage once an exported flights.json is committed). Same-id flights
+// with DIFFERENT content are local edits and must survive.
 export function mergeOverlayPruned(doc, overlay) {
-  const ids = new Set((doc.flights ?? []).map((f) => f.id));
+  const byId = new Map((doc.flights ?? []).map((f) => [f.id, JSON.stringify(f)]));
   return {
     airports: overlay?.airports ?? {},
-    flights: (overlay?.flights ?? []).filter((f) => !ids.has(f.id)),
+    flights: (overlay?.flights ?? []).filter((f) => byId.get(f.id) !== JSON.stringify(f)),
   };
 }
 
 export function loadFlights(doc, overlay = null, deletedIds = []) {
   const errors = [];
-  const deleted = new Set(deletedIds);
+  const deleted = new Set(deletedIds); // tombstones apply to canonical copies only
   const airports = { ...(doc.airports ?? {}), ...(overlay?.airports ?? {}) };
   const trips = [...(doc.trips ?? []), ...(overlay?.trips ?? [])];
   const pruned = overlay ? mergeOverlayPruned(doc, overlay) : { flights: [] };
-  const rawFlights = [...(doc.flights ?? []), ...pruned.flights].filter(
-    (f) => !deleted.has(f.id),
-  );
+  // overlay wins on id clash — a local edit is the newer version
+  const overlayIds = new Set(pruned.flights.map((f) => f.id));
+  const rawFlights = [
+    ...(doc.flights ?? []).filter((f) => !deleted.has(f.id) && !overlayIds.has(f.id)),
+    ...pruned.flights,
+  ];
 
   const flights = [];
   for (const raw of rawFlights) {

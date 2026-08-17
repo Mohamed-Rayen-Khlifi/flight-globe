@@ -1,11 +1,13 @@
 // Build a canonical flights.json document from canonical doc + overlay.
 // Raw fields only — never enriched values (distanceKm, derived durationMin).
 export function exportDocument(doc, overlay, deletedIds = []) {
-  const deleted = new Set(deletedIds);
+  const deleted = new Set(deletedIds); // applies to canonical copies only
+  const overlayIds = new Set((overlay?.flights ?? []).map((f) => f.id));
   const byId = new Map();
-  for (const f of overlay?.flights ?? []) byId.set(f.id, f);
-  for (const f of doc.flights ?? []) byId.set(f.id, f); // canonical wins
-  for (const id of deleted) byId.delete(id);
+  for (const f of doc.flights ?? []) {
+    if (!deleted.has(f.id) || overlayIds.has(f.id)) byId.set(f.id, f);
+  }
+  for (const f of overlay?.flights ?? []) byId.set(f.id, f); // overlay (edits) wins
 
   const flights = [...byId.values()].sort((a, b) =>
     a.date === b.date ? a.id.localeCompare(b.id) : a.date.localeCompare(b.date),

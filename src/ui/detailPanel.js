@@ -17,12 +17,13 @@ function fmtDuration(min) {
 }
 
 export function mountDetailPanel(el, store, actions = {}) {
-  let last = null;
+  let lastSel = null;
+  let lastData = null;
   const render = (s) => {
     // only selectedId/data changes matter — hover churn must not rebuild DOM
-    const key = `${s.selectedId}|${s.data.flights.length}`;
-    if (key === last) return;
-    last = key;
+    if (s.selectedId === lastSel && s.data === lastData) return;
+    lastSel = s.selectedId;
+    lastData = s.data;
     const f = s.data.flights.find((x) => x.id === s.selectedId);
     if (!f) {
       el.classList.add('hidden');
@@ -58,6 +59,13 @@ export function mountDetailPanel(el, store, actions = {}) {
       ${rows.map(([k, v]) => `<div class="dp-row"><span class="k">${k}</span><span>${esc(v)}</span></div>`).join('')}
     `;
     renderGallery(el, f.media, 'flights', f.id);
+    if (actions.onEdit) {
+      const btn = document.createElement('button');
+      btn.className = 'dp-edit';
+      btn.textContent = 'Edit flight';
+      btn.onclick = () => actions.onEdit(f);
+      el.appendChild(btn);
+    }
     if (actions.onDelete) {
       const btn = document.createElement('button');
       btn.className = 'dp-delete';

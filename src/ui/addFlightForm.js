@@ -14,7 +14,9 @@ async function getIndex() {
   return airportIndex;
 }
 
-export async function openAddFlightForm(store, { onSaved }) {
+// Pass `flight` to edit an existing one — the form prefills and onSaved
+// receives originalId so the caller can replace instead of append.
+export async function openAddFlightForm(store, { onSaved, flight = null }) {
   const index = await getIndex();
   const trips = store.get().data.trips;
 
@@ -22,7 +24,7 @@ export async function openAddFlightForm(store, { onSaved }) {
   backdrop.id = 'modal-backdrop';
   backdrop.innerHTML = `
     <div class="modal">
-      <h2>Add flight</h2>
+      <h2>${flight ? 'Edit flight' : 'Add flight'}</h2>
       <div class="row2">
         <div><label>From *</label><div class="ac-wrap"><input id="af-from" placeholder="City or IATA" autocomplete="off"></div></div>
         <div><label>To *</label><div class="ac-wrap"><input id="af-to" placeholder="City or IATA" autocomplete="off"></div></div>
@@ -58,7 +60,7 @@ export async function openAddFlightForm(store, { onSaved }) {
       <div class="form-error hidden" id="af-error"></div>
       <div class="modal-actions">
         <button class="btn-cancel" id="af-cancel">Cancel</button>
-        <button class="btn-save" id="af-save">Save flight</button>
+        <button class="btn-save" id="af-save">${flight ? 'Save changes' : 'Save flight'}</button>
       </div>
     </div>`;
   document.body.appendChild(backdrop);
@@ -67,6 +69,32 @@ export async function openAddFlightForm(store, { onSaved }) {
   const picked = { from: null, to: null };
   attachAutocomplete($('af-from'), index, (ap) => (picked.from = ap));
   attachAutocomplete($('af-to'), index, (ap) => (picked.to = ap));
+
+  if (flight) prefill(flight);
+
+  function prefill(f) {
+    const A = store.get().data.airports;
+    const toEntry = (code) => ({ iata: code, ...A[code] });
+    for (const [side, code] of [['from', f.from], ['to', f.to]]) {
+      picked[side] = toEntry(code);
+      $(`af-${side}`).value = `${A[code].city} (${code})`;
+    }
+    $('af-date').value = f.date;
+    $('af-time').value = f.departure?.match(/T(\d{2}:\d{2})/)?.[1] ?? '';
+    $('af-price').value = f.price.amount;
+    $('af-currency').value = f.price.currency;
+    $('af-num').value = f.flightNumber ?? '';
+    $('af-airline').value = f.airline?.name ?? '';
+    $('af-arrtime').value = f.arrival?.match(/T(\d{2}:\d{2})/)?.[1] ?? '';
+    if (f.tripId) $('af-trip').value = f.tripId;
+    $('af-seat').value = f.seat ?? '';
+    $('af-aircraft').value = f.aircraft ?? '';
+    $('af-note').value = f.note ?? '';
+    if (f.arrival || f.tripId || f.seat || f.aircraft || f.note) {
+      $('af-moresec').classList.remove('hidden');
+      $('af-more').textContent = 'Less details ▴';
+    }
+  }
 
   $('af-more').onclick = () => {
     const sec = $('af-moresec');
@@ -105,23 +133,26 @@ export async function openAddFlightForm(store, { onSaved }) {
     }
 
     const num = $('af-num').value.trim();
-    const flight = {
-      id: makeId(store, date, num, picked.from.iata, picked.to.iata),
+    const saved = {
+      id: makeId(store, date, num, picked.from.iata, picked.to.iata, flight?.id),
       date,
       from: picked.from.iata,
       to: picked.to.iata,
       departure: `${date}T${time}`,
       price: { amount: price, currency: $('af-currency').value },
     };
-    if (num) flight.flightNumber = num;
-    if ($('af-airline').value.trim()) flight.airline = { name: $('af-airline').value.trim() };
-    if ($('af-arrtime').value) flight.arrival = `${date}T${$('af-arrtime').value}`;
-    if (tripId) flight.tripId = tripId;
+    if (num) saved.flightNumber = num;
+    if ($('af-airline').value.trim()) saved.airline = { name: $('af-airline').value.trim() };
+    if ($('af-arrtime').value) saved.arrival = `${date}T${$('af-arrtime').value}`;
+    if (tripId) saved.tripId = tripId;
     for (const [key, id] of [['note', 'af-note'], ['seat', 'af-seat'], ['aircraft', 'af-aircraft']]) {
-      if ($(id).value.trim()) flight[key] = $(id).value.trim();
+      if ($(id).value.trim()) saved[key] = $(id).value.trim();
     }
+    // fields the form doesn't manage survive an edit
+    if (flight?.media) saved.media = flight.media;
+    if (flight?.durationMin != null && !saved.arrival) saved.durationMin = flight.durationMin;
 
-    onSaved({ flight, airports: airportEntries(picked), newTrip });
+    onSaved({ flight: saved, airports: airportEntries(picked), newTrip, originalId: flight?.id ?? null });
     close();
   };
 }
@@ -138,8 +169,9 @@ function airportEntries({ from, to }) {
   return { [from.iata]: toEntry(from), [to.iata]: toEntry(to) };
 }
 
-function makeId(store, date, num, from, to) {
+function makeId(store, date, num, from, to, keepId = null) {
   const existing = new Set(store.get().data.flights.map((f) => f.id));
+  existing.delete(keepId); // an edit may keep its own id
   if (num) {
     const id = `${date}-${num.replace(/\s+/g, '')}-${from}-${to}`;
     if (!existing.has(id)) return id;

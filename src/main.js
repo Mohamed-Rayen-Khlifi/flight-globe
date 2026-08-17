@@ -95,6 +95,7 @@ function boot() {
 
   mountDetailPanel(document.getElementById('detail-panel'), store, {
     onDelete: (id) => deleteFlight(id),
+    onEdit: (flight) => openAddFlightForm(store, { onSaved: saveToOverlay, flight }),
   });
   mountCityPanel(document.getElementById('city-panel'), store);
   mountCountryPanel(document.getElementById('country-panel'), store);
@@ -106,24 +107,34 @@ function boot() {
     store.set({ data: d, errors: e });
   };
 
-  const saveToOverlay = ({ flight, airports, newTrip }) => {
+  const saveToOverlay = ({ flight, airports, newTrip, originalId }) => {
     const cur = readOverlay().overlay ?? { airports: {}, trips: [], flights: [] };
     cur.airports = { ...cur.airports, ...airports };
-    cur.flights = [...(cur.flights ?? []), flight];
+    // an edit replaces its overlay copy (if any)
+    cur.flights = [...(cur.flights ?? []).filter((f) => f.id !== originalId), flight];
     if (newTrip) cur.trips = [...(cur.trips ?? []), newTrip];
     localStorage.setItem(OVERLAY_KEY, JSON.stringify(cur));
+    // editing a canonical flight under a NEW id: tombstone the old copy
+    // (same-id edits need none — the overlay version wins the merge)
+    if (originalId && originalId !== flight.id && canonicalIds.has(originalId)) {
+      localStorage.setItem(
+        DELETED_KEY,
+        JSON.stringify([...new Set([...readDeleted(), originalId])]),
+      );
+    }
     reloadData();
-    handlers.onSelect(flight.id); // auto-select the new flight
+    handlers.onSelect(flight.id); // auto-select the saved flight
   };
 
   const deleteFlight = (id) => {
+    // drop any overlay copy (form-added flight or a local edit of a canonical one)
     const cur = readOverlay().overlay;
     if (cur?.flights?.some((f) => f.id === id)) {
-      // overlay flight: remove it outright
       cur.flights = cur.flights.filter((f) => f.id !== id);
       localStorage.setItem(OVERLAY_KEY, JSON.stringify(cur));
-    } else {
-      // canonical flight: tombstone until the exported file is committed
+    }
+    // tombstone the canonical copy until the exported file is committed
+    if (canonicalIds.has(id)) {
       localStorage.setItem(DELETED_KEY, JSON.stringify([...new Set([...readDeleted(), id])]));
     }
     store.set({ selectedId: null });

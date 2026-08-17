@@ -69,13 +69,21 @@ describe('loadFlights', () => {
     expect(data.flights).toHaveLength(1);
   });
 
-  it('merges overlay; canonical wins on id clash', () => {
+  it('merges overlay; overlay wins on id clash (local edits are newer)', () => {
     const overlayFlight = { ...BASE_FLIGHT, id: 'ov-1', flightNumber: 'OV 1' };
-    const clash = { ...BASE_FLIGHT, flightNumber: 'SHOULD NOT WIN' };
-    const overlay = { airports: {}, flights: [overlayFlight, clash] };
+    const edited = { ...BASE_FLIGHT, flightNumber: 'EDITED' };
+    const overlay = { airports: {}, flights: [overlayFlight, edited] };
     const { data } = loadFlights(doc([BASE_FLIGHT]), overlay);
     expect(data.flights).toHaveLength(2);
-    expect(data.flights.find((f) => f.id === BASE_FLIGHT.id).flightNumber).toBe('TU 723');
+    expect(data.flights.find((f) => f.id === BASE_FLIGHT.id).flightNumber).toBe('EDITED');
+  });
+
+  it('edit of a canonical flight: tombstone kills canonical copy, overlay same-id survives', () => {
+    const edited = { ...BASE_FLIGHT, flightNumber: 'EDITED' };
+    const overlay = { airports: {}, flights: [edited] };
+    const { data } = loadFlights(doc([BASE_FLIGHT]), overlay, [BASE_FLIGHT.id]);
+    expect(data.flights).toHaveLength(1);
+    expect(data.flights[0].flightNumber).toBe('EDITED');
   });
 
   it('overlay airports are merged in', () => {
@@ -113,9 +121,15 @@ describe('media pass-through', () => {
 });
 
 describe('mergeOverlayPruned', () => {
-  it('drops overlay flights whose id exists canonically', () => {
-    const overlay = { airports: {}, flights: [{ ...BASE_FLIGHT }, { ...BASE_FLIGHT, id: 'keep' }] };
+  it('drops overlay flights only when canonical has an identical copy', () => {
+    const editedSameId = { ...BASE_FLIGHT, flightNumber: 'EDITED' };
+    const overlay = {
+      airports: {},
+      flights: [{ ...BASE_FLIGHT }, editedSameId, { ...BASE_FLIGHT, id: 'keep' }],
+    };
     const pruned = mergeOverlayPruned(doc([BASE_FLIGHT]), overlay);
-    expect(pruned.flights.map((f) => f.id)).toEqual(['keep']);
+    // identical copy pruned (export committed); edited same-id copy kept
+    expect(pruned.flights.map((f) => f.id)).toEqual([BASE_FLIGHT.id, 'keep']);
+    expect(pruned.flights[0].flightNumber).toBe('EDITED');
   });
 });

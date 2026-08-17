@@ -207,6 +207,18 @@ html, body {
 }
 
 /* ---- detail panel extras ---- */
+#detail-panel .dp-edit {
+  width: 100%;
+  margin-top: 12px;
+  padding: 7px;
+  border-radius: 8px;
+  border: 1px solid var(--panel-border);
+  background: rgba(90, 162, 255, 0.15);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+#detail-panel .dp-edit:hover { background: rgba(90, 162, 255, 0.3); }
 #detail-panel .dp-delete {
   width: 100%;
   margin-top: 12px;
