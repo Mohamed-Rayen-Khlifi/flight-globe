@@ -18,6 +18,10 @@ export function tripColor(flight, trips) {
 let lastKey = '';
 let endpointMarkers = [];
 let hoverPopup = null;
+// country paint inputs live at module level so hover repaints don't need the store
+let paintVisited = [];
+let paintSelected = null;
+let hoveredCountry = null;
 
 export function setupFlightLayers(map, getState, handlers) {
   map.addSource('flights', { type: 'geojson', data: emptyFC() });
@@ -80,6 +84,15 @@ export function setupFlightLayers(map, getState, handlers) {
     const line = hits.find((h) => h.layer.id === 'flight-lines');
     const id = line ? line.properties.id : null;
     handlers.onHover(id);
+    // country hover glow (bypasses the store — repaint only, no re-render)
+    if (map.getLayer('country-fill')) {
+      const country = map.queryRenderedFeatures(e.point, { layers: ['country-fill'] })[0];
+      const iso2 = country?.properties.iso2 ?? null;
+      if (iso2 !== hoveredCountry) {
+        hoveredCountry = iso2;
+        setCountryPaint(map, paintVisited, paintSelected, hoveredCountry);
+      }
+    }
     if (line) {
       hoverPopup ??= new maplibregl.Popup({
         closeButton: false,
@@ -137,11 +150,11 @@ export function renderFlights(map, state, handlers) {
 
   // choropleth + selected-country highlight (outside the key-guard — the
   // country layer loads async and needs a later pass)
-  setCountryPaint(
-    map,
-    [...new Set(visible.flatMap((f) => [airports[f.from].countryCode, airports[f.to].countryCode]))],
-    state.countryCode,
-  );
+  paintVisited = [
+    ...new Set(visible.flatMap((f) => [airports[f.from].countryCode, airports[f.to].countryCode])),
+  ];
+  paintSelected = state.countryCode;
+  setCountryPaint(map, paintVisited, paintSelected, hoveredCountry);
 
   // Paint-only updates for hover/selection — no geometry churn.
   const sel = state.selectedId ?? '';

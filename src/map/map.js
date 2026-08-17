@@ -37,8 +37,13 @@ function curateLabels(map) {
     ) {
       map.setLayoutProperty(layer.id, 'visibility', 'none');
     }
-    // hide disputed-boundary dashes (Morocco/Western Sahara renders as one)
-    if (layer.type === 'line' && /boundary/i.test(layer.id) && /disputed/i.test(layer.id)) {
+    // hide disputed dashes and regional (admin 3/4) boundaries — the
+    // Morocco/W. Sahara line is a "region" border in OpenMapTiles
+    if (
+      layer.type === 'line' &&
+      /boundary/i.test(layer.id) &&
+      /disputed|_3/i.test(layer.id)
+    ) {
       map.setLayoutProperty(layer.id, 'visibility', 'none');
     }
   }
@@ -87,13 +92,18 @@ export async function addCountryLayer(map) {
   }
 }
 
-// Visited tint + clicked-country highlight in one paint pass.
-export function setCountryPaint(map, visitedIso2, selectedIso2) {
+// Visited tint + hover + clicked-country highlight in one paint pass, with
+// paint transitions so state changes fade instead of snapping.
+export function setCountryPaint(map, visitedIso2, selectedIso2, hoveredIso2 = null) {
   if (!map.getLayer('country-fill')) return;
+  map.setPaintProperty('country-fill', 'fill-opacity-transition', { duration: 250 });
+  map.setPaintProperty('country-fill', 'fill-color-transition', { duration: 250 });
   map.setPaintProperty('country-fill', 'fill-opacity', [
     'case',
     ['==', ['get', 'iso2'], selectedIso2 ?? ''],
     0.3,
+    ['==', ['get', 'iso2'], hoveredIso2 ?? ''],
+    0.12,
     ['in', ['get', 'iso2'], ['literal', visitedIso2]],
     0.14,
     0.008,
@@ -102,6 +112,8 @@ export function setCountryPaint(map, visitedIso2, selectedIso2) {
     'case',
     ['==', ['get', 'iso2'], selectedIso2 ?? ''],
     '#2f7ae5',
+    ['==', ['get', 'iso2'], hoveredIso2 ?? ''],
+    '#3f8cf0',
     '#5aa2ff',
   ]);
 }
