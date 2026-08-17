@@ -1,4 +1,6 @@
 // Detail panel for the selected flight. mount(el, store).
+import { renderGallery } from './gallery.js';
+
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 function flag(cc, country) {
@@ -50,6 +52,7 @@ export function mountDetailPanel(el, store) {
       </div>
       ${rows.map(([k, v]) => `<div class="dp-row"><span class="k">${k}</span><span>${esc(v)}</span></div>`).join('')}
     `;
+    renderGallery(el, f.media, 'flights', f.id);
     el.classList.remove('hidden');
     el.querySelector('.dp-close').onclick = () => store.set({ selectedId: null });
   };

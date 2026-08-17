@@ -185,6 +185,111 @@ html, body {
 #stats-panel .stat .v { font-size: 16px; font-weight: 600; color: #fff; }
 #stats-panel .stat .k { color: var(--text-dim); }
 
+/* ---- city panel ---- */
+#city-panel {
+  position: fixed;
+  bottom: 14px; left: 50%;
+  transform: translateX(-50%);
+  width: 340px;
+  max-height: 46vh;
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  z-index: 30;
+  backdrop-filter: blur(6px);
+}
+#city-panel .dp-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+#city-panel .dp-header img.flag { width: 22px; border-radius: 3px; }
+#city-panel .dp-close {
+  position: absolute;
+  top: 8px; right: 10px;
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+/* ---- gallery ---- */
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 12px;
+}
+.g-thumb {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 7px;
+  overflow: hidden;
+  cursor: pointer;
+  background: #0a0f1e;
+}
+.g-thumb img, .g-thumb video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.g-thumb:hover { outline: 2px solid var(--accent); }
+.g-play {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 20px;
+  text-shadow: 0 0 8px rgba(0,0,0,0.9);
+  pointer-events: none;
+}
+
+/* ---- lightbox ---- */
+#lightbox {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.88);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+#lightbox .lb-content {
+  max-width: 88vw;
+  max-height: 88vh;
+  text-align: center;
+}
+#lightbox img, #lightbox video {
+  max-width: 88vw;
+  max-height: 80vh;
+  border-radius: 8px;
+}
+#lightbox .lb-caption { margin-top: 8px; font-size: 14px; }
+#lightbox .lb-count { margin-top: 4px; font-size: 12px; color: var(--text-dim); }
+#lightbox .lb-close, #lightbox .lb-prev, #lightbox .lb-next {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--panel-border);
+  color: #fff;
+  border-radius: 999px;
+  width: 40px;
+  height: 40px;
+  font-size: 18px;
+  cursor: pointer;
+}
+#lightbox .lb-close { top: 16px; right: 16px; }
+#lightbox .lb-prev { left: 16px; top: 50%; transform: translateY(-50%); }
+#lightbox .lb-next { right: 16px; top: 50%; transform: translateY(-50%); }
+
 /* ---- globe endpoint labels ---- */
 .endpoint-label {
   display: flex;

@@ -75,7 +75,10 @@ export function renderArcs(globe, state, handlers) {
   globe
     .pointColor(() => 'rgba(255, 255, 255, 0.75)')
     .pointAltitude(0.004)
-    .pointRadius(0.28);
+    .pointRadius(0.28)
+    .pointLabel((d) => `<div style="font-size:12px"><b>${state.data.airports[d.code].city}</b> (${d.code})</div>`)
+    .onPointClick((d) => handlers.onPointClick(d ? d.code : null))
+    .onPointHover((d) => handlers.onHover(null, !!d));
 
   globe
     .htmlElementsData(hasSelection ? endpointLabels(state) : [])

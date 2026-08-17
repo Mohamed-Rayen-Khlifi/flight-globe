@@ -89,6 +89,16 @@ describe('loadFlights', () => {
   });
 });
 
+describe('media pass-through', () => {
+  it('keeps media arrays on flights and airports', () => {
+    const media = [{ file: 'a.jpg', caption: 'x' }];
+    const airports = { ...AIRPORTS, TUN: { ...AIRPORTS.TUN, media } };
+    const { data } = loadFlights({ airports, trips: [], flights: [{ ...BASE_FLIGHT, media }] });
+    expect(data.flights[0].media).toEqual(media);
+    expect(data.airports.TUN.media).toEqual(media);
+  });
+});
+
 describe('mergeOverlayPruned', () => {
   it('drops overlay flights whose id exists canonically', () => {
     const overlay = { airports: {}, flights: [{ ...BASE_FLIGHT }, { ...BASE_FLIGHT, id: 'keep' }] };

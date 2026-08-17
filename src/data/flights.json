@@ -1,7 +1,11 @@
 {
   "airports": {
     "CDG": { "name": "Charles de Gaulle", "city": "Paris", "country": "France", "countryCode": "fr", "lat": 49.0097, "lon": 2.5479 },
-    "TUN": { "name": "Tunis–Carthage", "city": "Tunis", "country": "Tunisia", "countryCode": "tn", "lat": 36.851, "lon": 10.2272 }
+    "TUN": { "name": "Tunis–Carthage", "city": "Tunis", "country": "Tunisia", "countryCode": "tn", "lat": 36.851, "lon": 10.2272,
+      "media": [
+        { "file": "sidi-bou-said.jpg", "caption": "Sidi Bou Said" },
+        { "file": "medina.jpg", "caption": "Medina of Tunis" }
+      ] }
   },
   "trips": [
     { "id": "tunisia-aug-2026", "name": "Tunisia Aug 2026", "color": "#f59e0b" }
@@ -18,7 +22,10 @@
       "arrival": "2026-08-14T19:50+01:00",
       "price": { "amount": 142, "currency": "EUR" },
       "tripId": "tunisia-aug-2026",
-      "note": "clear over Sardinia"
+      "note": "clear over Sardinia",
+      "media": [
+        { "file": "wing-sunset.jpg", "caption": "Sunset over the wing" }
+      ]
     }
   ]
 }

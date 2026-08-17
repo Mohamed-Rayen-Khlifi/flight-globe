@@ -33,6 +33,26 @@ Two ways:
 Data rules: distance and duration are derived at load, never stored.
 Required fields per flight: `id`, `date`, `from`, `to`, `departure`, `price`.
 
+## Photos & videos
+
+Attach media to a flight or a city (airport):
+
+1. Drop files into `public/media/flights/<flightId>/` or
+   `public/media/cities/<IATA>/`.
+2. List them on the flight's / airport's `media` array in `flights.json`:
+
+```json
+"media": [
+  { "file": "wing-sunset.jpg", "caption": "Sunset over the wing" },
+  { "file": "landing.mp4" }
+]
+```
+
+Flight media shows in the detail panel; click an airport dot on the globe for
+the city's gallery. Thumbnails open a fullscreen lightbox (←/→ to browse,
+Esc to close). `mp4/webm/mov/m4v` render as video, everything else as image.
+Missing files are skipped silently.
+
 ## Assets
 
 Textures, ~250 country-flag SVGs, and a 7.9k-airport IATA index are committed;

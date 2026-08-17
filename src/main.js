@@ -10,6 +10,7 @@ import { mountSidebar } from './ui/sidebar.js';
 import { mountFilterBar } from './ui/filterBar.js';
 import { mountStatsPanel } from './ui/statsPanel.js';
 import { mountErrorBanner } from './ui/errorBanner.js';
+import { mountCityPanel } from './ui/cityPanel.js';
 import flightsDoc from './data/flights.json';
 
 export const OVERLAY_KEY = 'flightGlobe.pendingFlights';
@@ -40,6 +41,7 @@ function boot() {
     overlayCorrupt: corrupt,
     selectedId: null,
     hoveredId: null,
+    cityCode: null,
     filter: { year: null, tripId: null },
   });
 
@@ -57,12 +59,15 @@ function boot() {
       );
       globe.pointOfView({ lat: m.lat, lng: m.lon, altitude: 1.6 }, 800);
     },
-    onHover(id) {
+    onHover(id, forceCursor = false) {
       if (store.get().hoveredId !== id) store.set({ hoveredId: id });
-      document.getElementById('globe').style.cursor = id ? 'pointer' : 'grab';
+      document.getElementById('globe').style.cursor = id || forceCursor ? 'pointer' : 'grab';
+    },
+    onPointClick(code) {
+      if (code) store.set({ cityCode: code });
     },
     onBackgroundClick() {
-      store.set({ selectedId: null });
+      store.set({ selectedId: null, cityCode: null });
     },
   };
 
@@ -70,6 +75,7 @@ function boot() {
   renderArcs(globe, store.get(), handlers);
 
   mountDetailPanel(document.getElementById('detail-panel'), store);
+  mountCityPanel(document.getElementById('city-panel'), store);
   mountFilterBar(document.getElementById('filter-bar'), store);
   mountStatsPanel(document.getElementById('stats-panel'), store);
   const saveToOverlay = ({ flight, airports, newTrip }) => {
@@ -106,7 +112,7 @@ function boot() {
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') store.set({ selectedId: null });
+    if (e.key === 'Escape') store.set({ selectedId: null, cityCode: null });
   });
 
   return { store, globe, handlers };
