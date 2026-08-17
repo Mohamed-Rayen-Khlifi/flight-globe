@@ -9,12 +9,11 @@
     "preview": "vite preview",
     "test": "vitest run"
   },
-  "dependencies": {
-    "globe.gl": "^2.32.0",
-    "three": "^0.185.1"
-  },
   "devDependencies": {
     "vite": "^6.0.0",
     "vitest": "^3.0.0"
+  },
+  "dependencies": {
+    "leaflet": "^1.9.4"
   }
 }

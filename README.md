@@ -1,11 +1,12 @@
 # Flight Globe
 
-Personal flight history on a realistic 3D globe. Each flight is a great-circle
-arc; click one and it lights up, pins flag-labelled city markers at both ends,
-and opens a panel with the flight's details. Stats, year/trip filters, and a
-flight-list sidebar included.
+Personal flight history on a fast 2D map (Leaflet + CARTO Voyager tiles —
+Google-Maps-level detail: streets, cities, labels at every zoom). Each flight
+is a great-circle curve; click one and it lights up, pins flag-labelled city
+markers at both ends, and opens a panel with the flight's details. Stats,
+year/trip filters, and a flight-list sidebar included.
 
-![stack](https://img.shields.io/badge/stack-vite%20%2B%20globe.gl-blue)
+![stack](https://img.shields.io/badge/stack-vite%20%2B%20leaflet-blue)
 
 ## Run
 
@@ -53,22 +54,20 @@ the city's gallery. Thumbnails open a fullscreen lightbox (←/→ to browse,
 Esc to close). `mp4/webm/mov/m4v` render as video, everything else as image.
 Missing files are skipped silently.
 
-## Assets
+## Assets & map
 
-Textures, ~250 country-flag SVGs, and a 7.9k-airport IATA index are committed;
-the app is fully offline. To re-fetch:
+~250 country-flag SVGs and a 7.9k-airport IATA index are committed. To
+re-fetch:
 
 ```bash
-bash scripts/fetch-assets.sh          # textures + flags
+bash scripts/fetch-assets.sh          # flags
 node scripts/build-airport-index.mjs  # airport autocomplete index
-node scripts/build-map-data.mjs       # vector borders + place labels (Natural Earth 50m)
 ```
 
-The globe is a clean vector style (Google-Maps-like): flat ocean, light land
-polygons with country borders, and zoom-tiered labels — country names from
-space, capitals as you approach, major cities up close. Label visibility and
-font size scale with country area / place importance. Names are ASCII-
-transliterated because globe.gl's label font lacks many non-Latin glyphs.
+The base map streams CARTO Voyager raster tiles (free, no API key) — the one
+thing that needs network at runtime. Flights render as white-cased colored
+great-circle polylines; hover for a route tooltip, click an airport dot for
+its city gallery.
 
 ## Tests
 

@@ -1,14 +1,10 @@
 #!/usr/bin/env bash
-# One-time asset fetch: globe textures + country flag SVGs.
+# One-time asset fetch: country flag SVGs.
 # Run from repo root: bash scripts/fetch-assets.sh
 set -euo pipefail
 
-mkdir -p public/textures public/flags
+mkdir -p public/flags
 
-echo "== textures =="
-curl -fsSL -o public/textures/blue-marble.jpg "https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg"
-curl -fsSL -o public/textures/topology.png "https://unpkg.com/three-globe/example/img/earth-topology.png"
-curl -fsSL -o public/textures/night-sky.png "https://unpkg.com/three-globe/example/img/night-sky.png"
 
 echo "== flags =="
 codes=$(curl -fsSL "https://flagcdn.com/en/codes.json" | python3 -c '

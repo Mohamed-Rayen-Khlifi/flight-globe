@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { haversineKm, midpoint } from '../src/lib/geo.js';
+import { haversineKm, midpoint, greatCirclePoints } from '../src/lib/geo.js';
 
 const JFK = { lat: 40.6413, lon: -73.7781 };
 const LHR = { lat: 51.47, lon: -0.4543 };
@@ -16,6 +16,36 @@ describe('haversineKm', () => {
     expect(haversineKm(NRT, LAX)).toBeCloseTo(8773, -2));
   it('symmetric', () =>
     expect(haversineKm(JFK, LHR)).toBeCloseTo(haversineKm(LHR, JFK), 6));
+});
+
+describe('greatCirclePoints', () => {
+  it('starts and ends at the endpoints', () => {
+    const pts = greatCirclePoints(JFK, LHR, 32);
+    expect(pts).toHaveLength(33);
+    expect(pts[0].lat).toBeCloseTo(JFK.lat, 4);
+    expect(pts[0].lon).toBeCloseTo(JFK.lon, 4);
+    expect(pts[32].lat).toBeCloseTo(LHR.lat, 4);
+    expect(pts[32].lon).toBeCloseTo(LHR.lon, 4);
+  });
+
+  it('middle sample matches midpoint', () => {
+    const pts = greatCirclePoints(JFK, LHR, 2);
+    const m = midpoint(JFK, LHR);
+    expect(pts[1].lat).toBeCloseTo(m.lat, 3);
+    expect(pts[1].lon).toBeCloseTo(m.lon, 3);
+  });
+
+  it('unwraps longitude across the antimeridian (no 360° jumps)', () => {
+    const pts = greatCirclePoints(NRT, LAX, 64);
+    for (let i = 1; i < pts.length; i++) {
+      expect(Math.abs(pts[i].lon - pts[i - 1].lon)).toBeLessThan(90);
+    }
+  });
+
+  it('handles identical points', () => {
+    const pts = greatCirclePoints(TUN, TUN, 8);
+    expect(pts.every((p) => Math.abs(p.lat - TUN.lat) < 1e-6)).toBe(true);
+  });
 });
 
 describe('midpoint', () => {

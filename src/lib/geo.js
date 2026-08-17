@@ -12,6 +12,42 @@ export function haversineKm(a, b) {
   return 2 * R_KM * Math.asin(Math.sqrt(s));
 }
 
+// Sample n+1 points along the great circle from a to b (slerp on the unit
+// sphere). Longitudes are unwrapped so consecutive points never jump across
+// the antimeridian — safe to feed straight into a 2D polyline.
+export function greatCirclePoints(a, b, n = 64) {
+  const toVec = (p) => {
+    const la = rad(p.lat), lo = rad(p.lon);
+    return [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)];
+  };
+  const [va, vb] = [toVec(a), toVec(b)];
+  const dot = Math.min(1, Math.max(-1, va[0] * vb[0] + va[1] * vb[1] + va[2] * vb[2]));
+  const omega = Math.acos(dot);
+
+  const pts = [];
+  let prevLon = null;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    let v;
+    if (omega < 1e-9) {
+      v = va; // identical (or numerically equal) endpoints
+    } else {
+      const s0 = Math.sin((1 - t) * omega) / Math.sin(omega);
+      const s1 = Math.sin(t * omega) / Math.sin(omega);
+      v = [s0 * va[0] + s1 * vb[0], s0 * va[1] + s1 * vb[1], s0 * va[2] + s1 * vb[2]];
+    }
+    const lat = deg(Math.atan2(v[2], Math.sqrt(v[0] * v[0] + v[1] * v[1])));
+    let lon = deg(Math.atan2(v[1], v[0]));
+    if (prevLon != null) {
+      while (lon - prevLon > 180) lon -= 360;
+      while (lon - prevLon < -180) lon += 360;
+    }
+    prevLon = lon;
+    pts.push({ lat, lon });
+  }
+  return pts;
+}
+
 // Great-circle midpoint via cartesian average.
 export function midpoint(a, b) {
   const la1 = rad(a.lat), lo1 = rad(a.lon);

@@ -1,10 +1,9 @@
 import { createStore } from './state.js';
 import { loadFlights } from './lib/loadFlights.js';
 import { exportDocument } from './lib/exportFlights.js';
-import { midpoint } from './lib/geo.js';
 import { openAddFlightForm } from './ui/addFlightForm.js';
-import { initGlobe } from './globe/globe.js';
-import { renderArcs } from './globe/arcs.js';
+import { initMap } from './map/map.js';
+import { renderFlights, flightBounds } from './map/flights.js';
 import { mountDetailPanel } from './ui/detailPanel.js';
 import { mountSidebar } from './ui/sidebar.js';
 import { mountFilterBar } from './ui/filterBar.js';
@@ -24,25 +23,7 @@ export function readOverlay() {
   }
 }
 
-async function fetchMapData() {
-  try {
-    const [countries, places] = await Promise.all([
-      fetch('/mapdata/countries.json').then((r) => r.json()),
-      fetch('/mapdata/places.json').then((r) => r.json()),
-    ]);
-    return { countries, places };
-  } catch {
-    return null; // degrade to a plain globe
-  }
-}
-
-async function boot() {
-  if (!window.WebGLRenderingContext) {
-    document.getElementById('globe').innerHTML =
-      '<p style="text-align:center;margin-top:40vh">This app needs WebGL, which your browser does not support.</p>';
-    return;
-  }
-
+function boot() {
   const { overlay, corrupt } = readOverlay();
   const { data, errors } = loadFlights(flightsDoc, overlay);
   if (corrupt) errors.push('Saved local flights are corrupt.');
@@ -57,40 +38,38 @@ async function boot() {
     filter: { year: null, tripId: null },
   });
 
-  const mapData = await fetchMapData();
-  const globe = initGlobe(document.getElementById('globe'), mapData);
+  const map = initMap(document.getElementById('map'));
 
   const handlers = {
-    onArcClick(id) {
+    onSelect(id) {
       if (!id) return;
       store.set({ selectedId: id });
-      const f = store.get().data.flights.find((x) => x.id === id);
-      const a = store.get().data.airports;
-      const m = midpoint(
-        { lat: a[f.from].lat, lon: a[f.from].lon },
-        { lat: a[f.to].lat, lon: a[f.to].lon },
-      );
-      globe.pointOfView({ lat: m.lat, lng: m.lon, altitude: 1.6 }, 800);
+      const s = store.get();
+      const f = s.data.flights.find((x) => x.id === id);
+      map.flyToBounds(flightBounds(f, s.data.airports), {
+        padding: [80, 80],
+        maxZoom: 7,
+        duration: 0.8,
+      });
     },
-    onHover(id, forceCursor = false) {
+    onHover(id) {
       if (store.get().hoveredId !== id) store.set({ hoveredId: id });
-      document.getElementById('globe').style.cursor = id || forceCursor ? 'pointer' : 'grab';
     },
-    onPointClick(code) {
+    onCityClick(code) {
       if (code) store.set({ cityCode: code });
-    },
-    onBackgroundClick() {
-      store.set({ selectedId: null, cityCode: null });
     },
   };
 
-  store.subscribe((s) => renderArcs(globe, s, handlers));
-  renderArcs(globe, store.get(), handlers);
+  map.on('click', () => store.set({ selectedId: null, cityCode: null }));
+
+  store.subscribe((s) => renderFlights(map, s, handlers));
+  renderFlights(map, store.get(), handlers);
 
   mountDetailPanel(document.getElementById('detail-panel'), store);
   mountCityPanel(document.getElementById('city-panel'), store);
   mountFilterBar(document.getElementById('filter-bar'), store);
   mountStatsPanel(document.getElementById('stats-panel'), store);
+
   const saveToOverlay = ({ flight, airports, newTrip }) => {
     const cur = readOverlay().overlay ?? { airports: {}, trips: [], flights: [] };
     cur.airports = { ...cur.airports, ...airports };
@@ -99,7 +78,7 @@ async function boot() {
     localStorage.setItem(OVERLAY_KEY, JSON.stringify(cur));
     const { data: newData, errors: newErrors } = loadFlights(flightsDoc, cur);
     store.set({ data: newData, errors: newErrors });
-    handlers.onArcClick(flight.id); // auto-select the new arc
+    handlers.onSelect(flight.id); // auto-select the new flight
   };
 
   const exportJson = () => {
@@ -113,7 +92,7 @@ async function boot() {
   };
 
   mountSidebar(document.getElementById('sidebar'), store, {
-    onSelect: (id) => handlers.onArcClick(id),
+    onSelect: (id) => handlers.onSelect(id),
     onAddFlight: () => openAddFlightForm(store, { onSaved: saveToOverlay }),
     onExport: exportJson,
   });
@@ -128,9 +107,8 @@ async function boot() {
     if (e.key === 'Escape') store.set({ selectedId: null, cityCode: null });
   });
 
-  return { store, globe, handlers };
+  return { store, map, handlers };
 }
 
-boot().then((app) => {
-  window.__app = app; // dev/testing handle
-});
+const app = boot();
+window.__app = app; // dev/testing handle
