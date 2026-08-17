@@ -37,14 +37,23 @@ function curateLabels(map) {
     ) {
       map.setLayoutProperty(layer.id, 'visibility', 'none');
     }
+    // hide disputed-boundary dashes (Morocco/Western Sahara renders as one)
+    if (layer.type === 'line' && /boundary/i.test(layer.id) && /disputed/i.test(layer.id)) {
+      map.setLayoutProperty(layer.id, 'visibility', 'none');
+    }
   }
 }
 
-// Country fill: hit-testing for clicks + "visited" choropleth tint.
+// Country fill: hit-testing for clicks + "visited" choropleth + selection
+// highlight. Micro-territories (Macau, Monaco…) are sub-pixel at country
+// zooms, so they also get invisible 8px click anchors at their label points.
 export async function addCountryLayer(map) {
-  const res = await fetch('/mapdata/countries.geojson');
-  if (!res.ok) return;
-  map.addSource('countries', { type: 'geojson', data: await res.json() });
+  const [gjRes, microRes] = await Promise.all([
+    fetch('/mapdata/countries.geojson'),
+    fetch('/mapdata/micro-anchors.json'),
+  ]);
+  if (!gjRes.ok) return;
+  map.addSource('countries', { type: 'geojson', data: await gjRes.json() });
   const before = map.getStyle().layers.find((l) => l.type === 'symbol')?.id;
   map.addLayer(
     {
@@ -55,16 +64,45 @@ export async function addCountryLayer(map) {
     },
     before, // under all labels/roads so it never obscures anything
   );
+
+  if (microRes.ok) {
+    const anchors = await microRes.json();
+    map.addSource('country-micro', {
+      type: 'geojson',
+      data: {
+        type: 'FeatureCollection',
+        features: anchors.map((a) => ({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [a.lng, a.lat] },
+          properties: { iso2: a.iso2 },
+        })),
+      },
+    });
+    map.addLayer({
+      id: 'country-micro',
+      type: 'circle',
+      source: 'country-micro',
+      paint: { 'circle-radius': 8, 'circle-opacity': 0, 'circle-stroke-width': 0 },
+    });
+  }
 }
 
-// Tint countries you've landed in (visitedIso2: array of lowercase codes).
-export function setVisitedCountries(map, visitedIso2) {
+// Visited tint + clicked-country highlight in one paint pass.
+export function setCountryPaint(map, visitedIso2, selectedIso2) {
   if (!map.getLayer('country-fill')) return;
   map.setPaintProperty('country-fill', 'fill-opacity', [
     'case',
+    ['==', ['get', 'iso2'], selectedIso2 ?? ''],
+    0.3,
     ['in', ['get', 'iso2'], ['literal', visitedIso2]],
     0.14,
     0.008,
+  ]);
+  map.setPaintProperty('country-fill', 'fill-color', [
+    'case',
+    ['==', ['get', 'iso2'], selectedIso2 ?? ''],
+    '#2f7ae5',
+    '#5aa2ff',
   ]);
 }
 

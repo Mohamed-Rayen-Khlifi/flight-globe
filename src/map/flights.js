@@ -4,7 +4,7 @@
 import * as maplibregl from 'maplibre-gl';
 import { applyFilter } from '../lib/filters.js';
 import { greatCirclePoints } from '../lib/geo.js';
-import { setVisitedCountries } from './map.js';
+import { setCountryPaint } from './map.js';
 
 const DEFAULT_COLORS = ['#4285f4', '#ea4335', '#34a853', '#a142f4', '#f9ab00', '#24c1e0'];
 
@@ -56,10 +56,13 @@ export function setupFlightLayers(map, getState, handlers) {
     if (dots.length) return handlers.onCityClick(dots[0].properties.code);
     const lines = map.queryRenderedFeatures(e.point, { layers: ['flight-lines'] });
     if (lines.length) return handlers.onSelect(lines[0].properties.id);
+    // micro-territory anchors first: their polygons are sub-pixel at country zooms
+    if (map.getLayer('country-micro')) {
+      const micro = map.queryRenderedFeatures(e.point, { layers: ['country-micro'] });
+      if (micro.length) return handlers.onCountryClick(micro[0].properties.iso2);
+    }
     if (map.getLayer('country-fill')) {
-      // query a small box so tiny territories (Macau, Malta…) are clickable;
-      // prefer the smallest hit when boxes overlap a big neighbour
-      const pad = 4;
+      const pad = 4; // forgiving box for coastline/border slips
       const box = [
         [e.point.x - pad, e.point.y - pad],
         [e.point.x + pad, e.point.y + pad],
@@ -132,13 +135,13 @@ export function renderFlights(map, state, handlers) {
 
   }
 
-  // choropleth: tint countries touched by the visible flights (outside the
-  // key-guard — the country layer loads async and needs a later pass)
-  setVisitedCountries(map, [
-    ...new Set(
-      visible.flatMap((f) => [airports[f.from].countryCode, airports[f.to].countryCode]),
-    ),
-  ]);
+  // choropleth + selected-country highlight (outside the key-guard — the
+  // country layer loads async and needs a later pass)
+  setCountryPaint(
+    map,
+    [...new Set(visible.flatMap((f) => [airports[f.from].countryCode, airports[f.to].countryCode]))],
+    state.countryCode,
+  );
 
   // Paint-only updates for hover/selection — no geometry churn.
   const sel = state.selectedId ?? '';

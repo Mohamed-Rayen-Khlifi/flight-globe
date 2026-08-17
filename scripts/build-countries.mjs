@@ -73,20 +73,47 @@ function seasons(lat) {
 const round = (n) => Math.round(n * 1000) / 1000; // ~110 m — keeps microstates alive
 const roundCoords = (c) => (typeof c[0] === 'number' ? c.map(round) : c.map(roundCoords));
 
+// area (rough) for micro-territory click anchors
+function ringAreaKm2(ring) {
+  let a = 0, latSum = 0;
+  for (let i = 0; i < ring.length - 1; i++) {
+    a += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1];
+    latSum += ring[i][1];
+  }
+  return Math.abs(a / 2) * 111 * 111 * Math.cos(((latSum / (ring.length - 1)) * Math.PI) / 180);
+}
+const geomAreaKm2 = (g) =>
+  (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).reduce(
+    (s, poly) => s + ringAreaKm2(poly[0]),
+    0,
+  );
+const toMulti = (g) => (g.type === 'Polygon' ? [g.coordinates] : g.coordinates);
+
+// Western Sahara renders as part of Morocco (its western region)
+const wsFeature = ne.features.find((f) => (prop(f.properties, 'iso_a2_eh') ?? '') === 'EH');
+
 const features = [];
 const info = {};
+const microAnchors = [];
 for (const f of ne.features) {
   const p = f.properties;
   const iso2 = (prop(p, 'iso_a2_eh', 'iso_a2') ?? '').toLowerCase();
-  if (!iso2) continue;
+  if (!iso2 || iso2 === 'eh') continue; // Western Sahara merged into Morocco below
   const name = prop(p, 'name', 'admin');
   const labelLat = prop(p, 'label_y') ?? 0;
 
-  features.push({
-    type: 'Feature',
-    geometry: { type: f.geometry.type, coordinates: roundCoords(f.geometry.coordinates) },
-    properties: { iso2, name },
-  });
+  let geometry = { type: f.geometry.type, coordinates: roundCoords(f.geometry.coordinates) };
+  if (iso2 === 'ma' && wsFeature) {
+    geometry = {
+      type: 'MultiPolygon',
+      coordinates: [...toMulti(geometry), ...toMulti(wsFeature.geometry).map(roundCoords)],
+    };
+  }
+  features.push({ type: 'Feature', geometry, properties: { iso2, name } });
+
+  if (geomAreaKm2(f.geometry) < 5000 && labelLat) {
+    microAnchors.push({ iso2, lat: labelLat, lng: prop(p, 'label_x') });
+  }
 
   const r = rc.get(iso2);
   const gdpMd = prop(p, 'gdp_md', 'gdp_md_est');
@@ -157,7 +184,9 @@ writeFileSync(
   JSON.stringify({ type: 'FeatureCollection', features }),
 );
 writeFileSync('public/mapdata/countries-info.json', JSON.stringify(info));
+writeFileSync('public/mapdata/micro-anchors.json', JSON.stringify(microAnchors));
 console.log(
   `countries.geojson: ${features.length} features; info: ${Object.keys(info).length} ` +
-    `(${Object.values(info).filter((i) => i.capital).length} with restcountries data)`,
+    `(${Object.values(info).filter((i) => i.capital).length} with restcountries data); ` +
+    `micro anchors: ${microAnchors.length}`,
 );

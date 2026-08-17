@@ -2,7 +2,19 @@
 // population, each with the local-language name when it differs from English.
 // Source: Natural Earth 50m populated places (full — has NAME_xx columns).
 // Output: public/mapdata/labels.json. Run: node scripts/build-labels.mjs
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
+
+// Static datasets: cache on disk forever (also dodges GitHub raw rate limits).
+async function cachedJson(url, name) {
+  mkdirSync('.build-cache', { recursive: true });
+  const path = `.build-cache/${name}.json`;
+  if (existsSync(path)) return JSON.parse(readFileSync(path, 'utf8'));
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${name}: ${res.status}`);
+  const data = await res.json();
+  writeFileSync(path, JSON.stringify(data));
+  return data;
+}
 
 const NE = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson';
 const CITIES_PER_COUNTRY = 5;
@@ -39,9 +51,7 @@ const ENGLISH_ONLY = new Set([
 
 mkdirSync('public/mapdata', { recursive: true });
 
-const res = await fetch(`${NE}/ne_50m_populated_places.geojson`);
-if (!res.ok) throw new Error(`fetch failed: ${res.status}`);
-const raw = await res.json();
+const raw = await cachedJson(`${NE}/ne_50m_populated_places.geojson`, 'ne-places');
 
 const r3 = (n) => Math.round(n * 1000) / 1000;
 
@@ -55,9 +65,7 @@ function ringAreaKm2(ring) {
   }
   return Math.abs(a / 2) * 111 * 111 * Math.cos(((latSum / (ring.length - 1)) * Math.PI) / 180);
 }
-const adminRes = await fetch(`${NE}/ne_50m_admin_0_countries.geojson`);
-if (!adminRes.ok) throw new Error(`admin fetch failed: ${adminRes.status}`);
-const admin = await adminRes.json();
+const admin = await cachedJson(`${NE}/ne_50m_admin_0_countries.geojson`, 'ne-admin0');
 const countries = [];
 for (const f of admin.features) {
   const p = f.properties;
@@ -65,6 +73,7 @@ for (const f of admin.features) {
   const lat = p.LABEL_Y;
   const lng = p.LABEL_X;
   if (!name || lat == null) continue;
+  if ((p.ISO_A2_EH ?? p.ISO_A2) === 'EH') continue; // Western Sahara → part of Morocco
   const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
   const area = polys.reduce((s, poly) => s + ringAreaKm2(poly[0]), 0);
   const langCol = LANG[p.ADM0NAME ?? name] ?? LANG[name];
