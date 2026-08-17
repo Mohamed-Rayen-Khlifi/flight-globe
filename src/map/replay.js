@@ -53,7 +53,8 @@ export function startReplay(map, flights, airports, { onStep, onDone }) {
         const t0 = performance.now();
         const frame = (now) => {
           if (stopped) return resolve();
-          const t = Math.min(1, (now - t0) / dur);
+          // rAF timestamps are frame-start times and can precede t0 — clamp low
+          const t = clamp((now - t0) / dur, 0, 1);
           const i = Math.min(pts.length - 2, Math.floor(t * (pts.length - 1)));
           const p = pts[i];
           marker.setLngLat([p.lon, p.lat]);

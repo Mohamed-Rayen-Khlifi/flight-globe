@@ -17,6 +17,8 @@ export function initMap(el) {
     zoom: 2.4,
     minZoom: 1.5,
     maxZoom: 18,
+    pixelRatio: Math.min(window.devicePixelRatio, 2), // cap GPU load on hi-DPI
+    fadeDuration: 150, // snappier label cross-fades
     attributionControl: { compact: true },
   });
 
@@ -93,10 +95,18 @@ export async function addCountryLayer(map) {
 
 // Visited tint + hover + clicked-country highlight in one paint pass, with
 // paint transitions so state changes fade instead of snapping.
+let lastPaintKey = null;
+let transitionsSet = false;
 export function setCountryPaint(map, visitedIso2, selectedIso2, hoveredIso2 = null) {
   if (!map.getLayer('country-fill')) return;
-  map.setPaintProperty('country-fill', 'fill-opacity-transition', { duration: 250 });
-  map.setPaintProperty('country-fill', 'fill-color-transition', { duration: 250 });
+  const key = `${visitedIso2.join()}|${selectedIso2}|${hoveredIso2}`;
+  if (key === lastPaintKey) return; // nothing changed — skip the style write
+  lastPaintKey = key;
+  if (!transitionsSet) {
+    transitionsSet = true;
+    map.setPaintProperty('country-fill', 'fill-opacity-transition', { duration: 250 });
+    map.setPaintProperty('country-fill', 'fill-color-transition', { duration: 250 });
+  }
   map.setPaintProperty('country-fill', 'fill-opacity', [
     'case',
     ['==', ['get', 'iso2'], selectedIso2 ?? ''],

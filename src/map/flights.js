@@ -16,6 +16,8 @@ export function tripColor(flight, trips) {
 }
 
 let lastKey = '';
+let lastFlightPaintKey = null;
+let lastEndpointKey = null;
 let endpointMarkers = [];
 let hoverPopup = null;
 // country paint inputs live at module level so hover repaints don't need the store
@@ -78,7 +80,13 @@ export function setupFlightLayers(map, getState, handlers) {
     handlers.onBackgroundClick();
   });
 
-  map.on('mousemove', (e) => {
+  // Hit-testing is expensive — process at most one mousemove per frame.
+  let pendingMove = null;
+  let moveRaf = null;
+  let popupFlightId = null;
+  const processMove = () => {
+    moveRaf = null;
+    const e = pendingMove;
     const hits = map.queryRenderedFeatures(e.point, { layers: ['flight-lines', 'airport-dots'] });
     map.getCanvas().style.cursor = hits.length ? 'pointer' : '';
     const line = hits.find((h) => h.layer.id === 'flight-lines');
@@ -100,10 +108,20 @@ export function setupFlightLayers(map, getState, handlers) {
         offset: 12,
         className: 'flight-tooltip',
       });
-      hoverPopup.setLngLat(e.lngLat).setHTML(line.properties.tooltip).addTo(map);
+      hoverPopup.setLngLat(e.lngLat);
+      if (popupFlightId !== id) {
+        popupFlightId = id;
+        hoverPopup.setHTML(line.properties.tooltip);
+      }
+      hoverPopup.addTo(map);
     } else {
+      popupFlightId = null;
       hoverPopup?.remove();
     }
+  };
+  map.on('mousemove', (e) => {
+    pendingMove = e;
+    moveRaf ??= requestAnimationFrame(processMove);
   });
 }
 
@@ -156,9 +174,15 @@ export function renderFlights(map, state, handlers) {
   paintSelected = state.countryCode;
   setCountryPaint(map, paintVisited, paintSelected, hoveredCountry);
 
-  // Paint-only updates for hover/selection — no geometry churn.
+  // Paint-only updates for hover/selection — no geometry churn, and skipped
+  // entirely when neither changed.
   const sel = state.selectedId ?? '';
   const hov = state.hoveredId ?? '';
+  if (`${sel}|${hov}` === lastFlightPaintKey) {
+    renderEndpointLabels(map, state);
+    return;
+  }
+  lastFlightPaintKey = `${sel}|${hov}`;
   map.setPaintProperty('flight-lines', 'line-width', [
     'case', ['==', ['get', 'id'], sel], 5, ['==', ['get', 'id'], hov], 4, 3,
   ]);
@@ -176,6 +200,9 @@ export function renderFlights(map, state, handlers) {
 }
 
 function renderEndpointLabels(map, state) {
+  const key = `${state.selectedId}|${state.data.flights.length}`;
+  if (key === lastEndpointKey) return; // markers are DOM nodes — don't churn them
+  lastEndpointKey = key;
   endpointMarkers.forEach((m) => m.remove());
   endpointMarkers = [];
   const f = state.data.flights.find((x) => x.id === state.selectedId);
