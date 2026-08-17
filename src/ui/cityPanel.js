@@ -4,7 +4,11 @@ import { renderGallery } from './gallery.js';
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export function mountCityPanel(el, store) {
+  let last = null;
   const render = (s) => {
+    const key = `${s.cityCode}|${s.data.flights.length}`;
+    if (key === last) return;
+    last = key;
     const code = s.cityCode;
     const ap = code && s.data.airports[code];
     if (!ap) {

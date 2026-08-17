@@ -4,10 +4,28 @@ import { applyFilter } from '../lib/filters.js';
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export function mountSidebar(el, store, actions) {
+  let lastListKey = null;
+
+  const updateRowStates = (s) => {
+    el.querySelectorAll('.flight-row').forEach((row) => {
+      row.classList.toggle('selected', row.dataset.id === s.selectedId);
+      row.classList.toggle('hovered', row.dataset.id === s.hoveredId);
+    });
+  };
+
   const render = (s) => {
     const flights = applyFilter(s.data.flights, s.filter)
       .slice()
       .sort((a, b) => b.date.localeCompare(a.date));
+
+    // Hover/selection changes only touch classes — rebuilding the DOM here
+    // would destroy the row mid-click and fight the pointer.
+    const listKey = flights.map((f) => f.id).join('|');
+    if (listKey === lastListKey) {
+      updateRowStates(s);
+      return;
+    }
+    lastListKey = listKey;
 
     const byYear = new Map();
     for (const f of flights) {
@@ -23,15 +41,8 @@ export function mountSidebar(el, store, actions) {
         <div class="year-head">${year}</div>
         ${fs
           .map((f) => {
-            const cls = [
-              'flight-row',
-              f.id === s.selectedId && 'selected',
-              f.id === s.hoveredId && 'hovered',
-            ]
-              .filter(Boolean)
-              .join(' ');
             const num = f.flightNumber ? ` · ${esc(f.flightNumber)}` : '';
-            return `<div class="${cls}" data-id="${esc(f.id)}">
+            return `<div class="flight-row" data-id="${esc(f.id)}">
               ${esc(A[f.from].city)} → ${esc(A[f.to].city)}
               <div class="sub">${f.date}${num}</div>
             </div>`;
@@ -56,6 +67,7 @@ export function mountSidebar(el, store, actions) {
       row.onmouseenter = () => store.get().hoveredId !== row.dataset.id && store.set({ hoveredId: row.dataset.id });
       row.onmouseleave = () => store.get().hoveredId === row.dataset.id && store.set({ hoveredId: null });
     });
+    updateRowStates(s);
   };
   store.subscribe(render);
   render(store.get());

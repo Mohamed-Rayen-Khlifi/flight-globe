@@ -17,7 +17,12 @@ function fmtDuration(min) {
 }
 
 export function mountDetailPanel(el, store) {
+  let last = null;
   const render = (s) => {
+    // only selectedId/data changes matter — hover churn must not rebuild DOM
+    const key = `${s.selectedId}|${s.data.flights.length}`;
+    if (key === last) return;
+    last = key;
     const f = s.data.flights.find((x) => x.id === s.selectedId);
     if (!f) {
       el.classList.add('hidden');

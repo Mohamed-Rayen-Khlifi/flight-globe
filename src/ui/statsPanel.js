@@ -3,7 +3,11 @@ import { applyFilter } from '../lib/filters.js';
 import { computeStats } from '../lib/stats.js';
 
 export function mountStatsPanel(el, store) {
+  let last = null;
   const render = (s) => {
+    const key = `${s.filter.year}|${s.filter.tripId}|${s.data.flights.length}`;
+    if (key === last) return;
+    last = key;
     const flights = applyFilter(s.data.flights, s.filter);
     const st = computeStats(flights, s.data.airports);
     const spend = Object.entries(st.spendByCurrency)
