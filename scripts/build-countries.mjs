@@ -70,7 +70,7 @@ function seasons(lat) {
   return lat > 0 ? 'May–September (warm season)' : 'November–March (southern summer)';
 }
 
-const round = (n) => Math.round(n * 100) / 100;
+const round = (n) => Math.round(n * 1000) / 1000; // ~110 m — keeps microstates alive
 const roundCoords = (c) => (typeof c[0] === 'number' ? c.map(round) : c.map(roundCoords));
 
 const features = [];
@@ -92,7 +92,18 @@ for (const f of ne.features) {
   const gdpMd = prop(p, 'gdp_md', 'gdp_md_est');
   const pop = prop(p, 'pop_est');
   const subregion = r?.subregion ?? prop(p, 'subregion') ?? prop(p, 'continent') ?? '';
-  const capital = r?.capital?.[0] ?? null;
+  const topCitiesAll = (citiesByA3.get(prop(p, 'adm0_a3')) ?? []).sort((a, b) => b.pop - a.pop);
+  // capital fallback for territories/city-states the facts dataset leaves blank
+  const capital = r?.capital?.[0] ?? topCitiesAll[0]?.name ?? null;
+  // "country" vs "territory" wording: mledoze independence flag first
+  // (catches Macao/Hong Kong, which NE types as plain 'Country'), NE TYPE second
+  const neType = (prop(p, 'type') ?? 'Country').toLowerCase();
+  const kind =
+    r?.independent === false || /dependency|lease|indeterminate/.test(neType)
+      ? 'territory'
+      : /disputed/.test(neType)
+        ? 'disputed territory'
+        : 'country';
   info[iso2] = {
     name,
     capital,
@@ -106,14 +117,13 @@ for (const f of ne.features) {
         }))
       : [],
     subregion,
-    topCities: (citiesByA3.get(prop(p, 'adm0_a3')) ?? [])
-      .filter((c) => !c.cap)
-      .sort((a, b) => b.pop - a.pop)
+    topCities: topCitiesAll
+      .filter((c) => !c.cap && c.name !== capital)
       .slice(0, 4)
       .map((c) => c.name),
     seasons: seasons(labelLat),
     blurb:
-      `${name} is a country in ${subregion || 'the world'}` +
+      `${name} is a ${kind} in ${subregion || 'the world'}` +
       (pop ? `, home to about ${fmtPop(pop)} people` : '') +
       (capital ? `, with ${capital} as its capital` : '') +
       '.',

@@ -57,8 +57,20 @@ export function setupFlightLayers(map, getState, handlers) {
     const lines = map.queryRenderedFeatures(e.point, { layers: ['flight-lines'] });
     if (lines.length) return handlers.onSelect(lines[0].properties.id);
     if (map.getLayer('country-fill')) {
-      const countries = map.queryRenderedFeatures(e.point, { layers: ['country-fill'] });
-      if (countries.length) return handlers.onCountryClick(countries[0].properties.iso2);
+      // query a small box so tiny territories (Macau, Malta…) are clickable;
+      // prefer the smallest hit when boxes overlap a big neighbour
+      const pad = 4;
+      const box = [
+        [e.point.x - pad, e.point.y - pad],
+        [e.point.x + pad, e.point.y + pad],
+      ];
+      const exact = map.queryRenderedFeatures(e.point, { layers: ['country-fill'] });
+      const near = map.queryRenderedFeatures(box, { layers: ['country-fill'] });
+      const nearOnly = near.filter(
+        (n) => !exact.some((x) => x.properties.iso2 === n.properties.iso2),
+      );
+      const hit = nearOnly[0] ?? exact[0]; // tiny neighbour beats the big polygon under the cursor
+      if (hit) return handlers.onCountryClick(hit.properties.iso2);
     }
     handlers.onBackgroundClick();
   });
