@@ -29,6 +29,30 @@ const prop = (o, ...keys) => {
   return null;
 };
 
+// Visa categories for Tunisian passport holders (passport-index dataset).
+async function cachedText(url, name) {
+  const path = `.build-cache/${name}.txt`;
+  if (existsSync(path)) return readFileSync(path, 'utf8');
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${name}: ${res.status}`);
+  const data = await res.text();
+  writeFileSync(path, data);
+  return data;
+}
+const visaCsv = await cachedText(
+  'https://cdn.jsdelivr.net/gh/ilyankou/passport-index-dataset@master/passport-index-matrix-iso2.csv',
+  'passport-index-iso2',
+);
+const visaRows = visaCsv.trim().split('\n').map((l) => l.split(','));
+const visaHeader = visaRows[0];
+const tnRow = visaRows.find((r) => r[0] === 'TN');
+const visaByDest = new Map();
+if (tnRow) {
+  for (let i = 1; i < visaHeader.length; i++) {
+    visaByDest.set(visaHeader[i].toLowerCase(), tnRow[i]);
+  }
+}
+
 const ne = await cachedJson(`${NE}/ne_50m_admin_0_countries.geojson`, 'ne-admin0');
 
 // top cities per country (by population, capital excluded) for the "cities
@@ -89,7 +113,9 @@ const geomAreaKm2 = (g) =>
   );
 const toMulti = (g) => (g.type === 'Polygon' ? [g.coordinates] : g.coordinates);
 
-// Western Sahara renders as part of Morocco (its western region)
+// Morocco including Western Sahara as ONE dissolved shape: true geometric
+// union of the two adjacent polygons (shared border disappears).
+const { default: pc } = await import('polygon-clipping');
 const wsFeature = ne.features.find((f) => (prop(f.properties, 'iso_a2_eh') ?? '') === 'EH');
 
 const features = [];
@@ -104,10 +130,11 @@ for (const f of ne.features) {
 
   let geometry = { type: f.geometry.type, coordinates: roundCoords(f.geometry.coordinates) };
   if (iso2 === 'ma' && wsFeature) {
-    geometry = {
-      type: 'MultiPolygon',
-      coordinates: [...toMulti(geometry), ...toMulti(wsFeature.geometry).map(roundCoords)],
-    };
+    const union = pc.union(
+      toMulti(f.geometry),
+      toMulti(wsFeature.geometry),
+    );
+    geometry = { type: 'MultiPolygon', coordinates: roundCoords(union) };
   }
   features.push({ type: 'Feature', geometry, properties: { iso2, name } });
 
@@ -148,6 +175,7 @@ for (const f of ne.features) {
       .filter((c) => !c.cap && c.name !== capital)
       .slice(0, 4)
       .map((c) => c.name),
+    visa: visaByDest.get(iso2) ?? null, // raw passport-index value for TN passport
     seasons: seasons(labelLat),
     blurb:
       `${name} is a ${kind} in ${subregion || 'the world'}` +

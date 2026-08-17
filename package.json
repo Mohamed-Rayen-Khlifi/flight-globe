@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
+    "polygon-clipping": "^0.15.7",
     "vite": "^6.0.0",
     "vitest": "^3.0.0"
   },

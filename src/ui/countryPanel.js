@@ -40,6 +40,37 @@ function fmtFx(amount) {
   return amount.toFixed(2);
 }
 
+// Visa category for a Tunisian passport → label + pill color class.
+// blue = eVisa / on arrival, red = full visa, yellow = eTA, green = visa free.
+function visaInfo(raw) {
+  if (raw == null || raw === '-1') return null;
+  if (/^\d+$/.test(raw)) return { label: `Visa free · ${raw} days`, cls: 'visa-green', cat: 'free' };
+  const map = {
+    'visa free': { label: 'Visa free', cls: 'visa-green', cat: 'free' },
+    'visa on arrival': { label: 'Visa on arrival', cls: 'visa-blue', cat: 'arrival' },
+    'e-visa': { label: 'eVisa', cls: 'visa-blue', cat: 'evisa' },
+    eta: { label: 'eTA required', cls: 'visa-yellow', cat: 'eta' },
+    'visa required': { label: 'Visa required', cls: 'visa-red', cat: 'required' },
+    'no admission': { label: 'No admission', cls: 'visa-red', cat: 'required' },
+  };
+  return map[raw] ?? null;
+}
+
+// Rough visa cost in TND. Known fees for common destinations (converted via
+// live FX), category ballparks elsewhere. fx = rates per 1 TND.
+const SCHENGEN = new Set(['at','be','bg','hr','cz','dk','ee','fi','fr','de','gr','hu','is','it','lv','li','lt','lu','mt','nl','no','pl','pt','ro','sk','si','es','se','ch']);
+const KNOWN_FEES = { us: [185, 'USD'], gb: [127, 'GBP'], ca: [100, 'CAD'], au: [190, 'AUD'], ie: [60, 'EUR'] };
+function visaCost(iso2, cat, fx) {
+  if (cat === 'free') return 'Free';
+  const toTnd = (amount, cur) => (fx[cur] ? `≈ ${Math.round(amount / fx[cur])} TND` : null);
+  if (SCHENGEN.has(iso2)) return toTnd(90, 'EUR') ?? '≈ 90 EUR';
+  if (KNOWN_FEES[iso2]) {
+    const [amt, cur] = KNOWN_FEES[iso2];
+    return toTnd(amt, cur) ?? `≈ ${amt} ${cur}`;
+  }
+  return { evisa: '~80–250 TND (est.)', arrival: '~50–150 TND (est.)', eta: '~30–80 TND (est.)', required: '~150–400 TND (est.)' }[cat];
+}
+
 const fmtPop = (n) =>
   n >= 1e9 ? `${(n / 1e9).toFixed(2)} B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n?.toLocaleString('en');
 const fmtGdp = (md) =>
@@ -74,7 +105,10 @@ export function mountCountryPanel(el, store) {
       salaryTnd = (info.gdpMd * 1e6) / info.pop / 12 / fx.USD;
     }
 
+    const visa = iso2 === 'tn' ? null : visaInfo(info.visa);
     const rows = [
+      visa && ['Visa (TN passport)', `<span class="visa-pill ${visa.cls}">${visa.label}</span>`, true],
+      visa && ['Visa cost', visaCost(iso2, visa.cat, fx)],
       info.capital && ['Capital', info.capital],
       info.pop && ['Population', fmtPop(info.pop)],
       info.gdpMd && ['GDP', fmtGdp(info.gdpMd)],
@@ -94,7 +128,7 @@ export function mountCountryPanel(el, store) {
         ${esc(info.name)}
       </div>
       <p class="cp-blurb">${esc(info.blurb)}</p>
-      ${rows.map(([k, v]) => `<div class="dp-row"><span class="k">${k}</span><span class="v">${esc(v)}</span></div>`).join('')}
+      ${rows.map(([k, v, raw]) => `<div class="dp-row"><span class="k">${k}</span><span class="v">${raw ? v : esc(v)}</span></div>`).join('')}
       <div class="cp-seasons"><span class="k">Best time to visit</span><br>${esc(info.seasons)}</div>
     `;
     el.classList.remove('hidden');
