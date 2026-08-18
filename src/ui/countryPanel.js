@@ -1,5 +1,6 @@
 // Country facts card — opens when a country polygon is clicked. mount(el, store).
 import { computeStays } from '../lib/stays.js';
+import { visaInfo, visaCost } from '../lib/visa.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -40,37 +41,6 @@ function fmtFx(amount) {
   if (amount >= 1000) return Math.round(amount).toLocaleString('en');
   if (amount >= 10) return amount.toFixed(1);
   return amount.toFixed(2);
-}
-
-// Visa category for a Tunisian passport → label + pill color class.
-// blue = eVisa / on arrival, red = full visa, yellow = eTA, green = visa free.
-function visaInfo(raw) {
-  if (raw == null || raw === '-1') return null;
-  if (/^\d+$/.test(raw)) return { label: `Visa free · ${raw} days`, cls: 'visa-green', cat: 'free' };
-  const map = {
-    'visa free': { label: 'Visa free', cls: 'visa-green', cat: 'free' },
-    'visa on arrival': { label: 'Visa on arrival', cls: 'visa-blue', cat: 'arrival' },
-    'e-visa': { label: 'eVisa', cls: 'visa-blue', cat: 'evisa' },
-    eta: { label: 'eTA required', cls: 'visa-yellow', cat: 'eta' },
-    'visa required': { label: 'Visa required', cls: 'visa-red', cat: 'required' },
-    'no admission': { label: 'No admission', cls: 'visa-red', cat: 'required' },
-  };
-  return map[raw] ?? null;
-}
-
-// Rough visa cost in TND. Known fees for common destinations (converted via
-// live FX), category ballparks elsewhere. fx = rates per 1 TND.
-const SCHENGEN = new Set(['at','be','bg','hr','cz','dk','ee','fi','fr','de','gr','hu','is','it','lv','li','lt','lu','mt','nl','no','pl','pt','ro','sk','si','es','se','ch']);
-const KNOWN_FEES = { us: [185, 'USD'], gb: [127, 'GBP'], ca: [100, 'CAD'], au: [190, 'AUD'], ie: [60, 'EUR'] };
-function visaCost(iso2, cat, fx) {
-  if (cat === 'free') return 'Free';
-  const toTnd = (amount, cur) => (fx[cur] ? `≈ ${Math.round(amount / fx[cur])} TND` : null);
-  if (SCHENGEN.has(iso2)) return toTnd(90, 'EUR') ?? '≈ 90 EUR';
-  if (KNOWN_FEES[iso2]) {
-    const [amt, cur] = KNOWN_FEES[iso2];
-    return toTnd(amt, cur) ?? `≈ ${amt} ${cur}`;
-  }
-  return { evisa: '~80–250 TND (est.)', arrival: '~50–150 TND (est.)', eta: '~30–80 TND (est.)', required: '~150–400 TND (est.)' }[cat];
 }
 
 const fmtPop = (n) =>
