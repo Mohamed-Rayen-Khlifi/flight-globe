@@ -3,7 +3,9 @@
 // changes (hover/selection) just update paint expressions — cheap and smooth.
 import * as maplibregl from 'maplibre-gl';
 import { applyFilter } from '../lib/filters.js';
-import { greatCirclePoints } from '../lib/geo.js';
+import { sequenceLabels } from '../lib/sequence.js';
+import { greatCirclePoints, bowedGreatCirclePoints } from '../lib/geo.js';
+import { routeBows } from '../lib/routeBows.js';
 import { fmtDate } from '../lib/format.js';
 import { setCountryPaint } from './map.js';
 
@@ -28,6 +30,7 @@ let hoveredCountry = null;
 
 export function setupFlightLayers(map, getState, handlers) {
   map.addSource('flights', { type: 'geojson', data: emptyFC() });
+  map.addSource('flight-labels', { type: 'geojson', data: emptyFC() });
   map.addSource('airports', { type: 'geojson', data: emptyFC() });
 
   map.addLayer({
@@ -43,6 +46,25 @@ export function setupFlightLayers(map, getState, handlers) {
     source: 'flights',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': ['get', 'color'], 'line-width': 3, 'line-opacity': 0.85 },
+  });
+  map.addLayer({
+    id: 'flight-seq',
+    type: 'symbol',
+    // point source at each arc's (bowed) midpoint — line placement would
+    // re-emit the label per vector tile the line crosses
+    source: 'flight-labels',
+    layout: {
+      'text-field': ['get', 'seq'],
+      'text-font': ['Noto Sans Bold'],
+      'text-size': 12,
+      'text-allow-overlap': true,
+      'text-ignore-placement': true,
+    },
+    paint: {
+      'text-color': ['get', 'color'],
+      'text-halo-color': '#ffffff',
+      'text-halo-width': 2,
+    },
   });
   map.addLayer({
     id: 'airport-dots',
@@ -134,23 +156,34 @@ export function renderFlights(map, state, handlers) {
   const key = visible.map((f) => f.id).join('|');
   if (key !== lastKey) {
     lastKey = key;
+    const seq = sequenceLabels(visible);
+    const bows = routeBows(visible);
+    const labelFeatures = [];
     map.getSource('flights').setData({
       type: 'FeatureCollection',
       features: visible.map((f) => {
         const from = airports[f.from];
         const to = airports[f.to];
-        const pts = greatCirclePoints(
+        const pts = bowedGreatCirclePoints(
           { lat: from.lat, lon: from.lon },
           { lat: to.lat, lon: to.lon },
           64,
+          bows.get(f.id) ?? 0,
         ).map((p) => [p.lon, p.lat]);
+        const props = { id: f.id, color: tripColor(f, trips), seq: seq.get(f.id) };
+        labelFeatures.push({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: pts[32] },
+          properties: props,
+        });
         return {
           type: 'Feature',
           geometry: { type: 'LineString', coordinates: pts },
-          properties: { id: f.id, color: tripColor(f, trips), tooltip: tooltipHtml(f, airports) },
+          properties: { ...props, tooltip: tooltipHtml(f, airports) },
         };
       }),
     });
+    map.getSource('flight-labels').setData({ type: 'FeatureCollection', features: labelFeatures });
     const counts = new Map();
     for (const f of visible) {
       counts.set(f.from, (counts.get(f.from) ?? 0) + 1);
@@ -195,6 +228,9 @@ export function renderFlights(map, state, handlers) {
   ]);
   map.setPaintProperty('flight-casing', 'line-opacity', [
     'case', ['any', ['==', ['get', 'id'], sel], ['==', ['get', 'id'], hov]], 0.9, sel ? 0.1 : 0.6,
+  ]);
+  map.setPaintProperty('flight-seq', 'text-opacity', [
+    'case', ['any', ['==', ['get', 'id'], sel], ['==', ['get', 'id'], hov]], 1, sel ? 0.2 : 1,
   ]);
 
   renderEndpointLabels(map, state);

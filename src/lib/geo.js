@@ -16,6 +16,15 @@ export function haversineKm(a, b) {
 // sphere). Longitudes are unwrapped so consecutive points never jump across
 // the antimeridian — safe to feed straight into a 2D polyline.
 export function greatCirclePoints(a, b, n = 64) {
+  return bowedGreatCirclePoints(a, b, n, 0);
+}
+
+// Same arc, bowed sideways so coincident routes (out + return, repeats) can
+// be told apart. Each point is pushed along the great-circle plane normal,
+// scaled by sin(pi*t) — endpoints stay pinned. `bow` is a fraction of the
+// arc's angular length; its sign picks the side, and reversing a/b flips the
+// normal, so the same sign bows opposite traversal directions apart.
+export function bowedGreatCirclePoints(a, b, n = 64, bow = 0) {
   const toVec = (p) => {
     const la = rad(p.lat), lo = rad(p.lon);
     return [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)];
@@ -23,6 +32,15 @@ export function greatCirclePoints(a, b, n = 64) {
   const [va, vb] = [toVec(a), toVec(b)];
   const dot = Math.min(1, Math.max(-1, va[0] * vb[0] + va[1] * vb[1] + va[2] * vb[2]));
   const omega = Math.acos(dot);
+  let normal = [0, 0, 0];
+  if (bow && omega > 1e-9) {
+    const cx = va[1] * vb[2] - va[2] * vb[1];
+    const cy = va[2] * vb[0] - va[0] * vb[2];
+    const cz = va[0] * vb[1] - va[1] * vb[0];
+    const len = Math.hypot(cx, cy, cz) || 1;
+    const amp = bow * omega;
+    normal = [(cx / len) * amp, (cy / len) * amp, (cz / len) * amp];
+  }
 
   const pts = [];
   let prevLon = null;
@@ -34,7 +52,14 @@ export function greatCirclePoints(a, b, n = 64) {
     } else {
       const s0 = Math.sin((1 - t) * omega) / Math.sin(omega);
       const s1 = Math.sin(t * omega) / Math.sin(omega);
-      v = [s0 * va[0] + s1 * vb[0], s0 * va[1] + s1 * vb[1], s0 * va[2] + s1 * vb[2]];
+      const w = Math.sin(Math.PI * t);
+      v = [
+        s0 * va[0] + s1 * vb[0] + w * normal[0],
+        s0 * va[1] + s1 * vb[1] + w * normal[1],
+        s0 * va[2] + s1 * vb[2] + w * normal[2],
+      ];
+      const norm = Math.hypot(v[0], v[1], v[2]);
+      v = [v[0] / norm, v[1] / norm, v[2] / norm];
     }
     const lat = deg(Math.atan2(v[2], Math.sqrt(v[0] * v[0] + v[1] * v[1])));
     let lon = deg(Math.atan2(v[1], v[0]));

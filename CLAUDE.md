@@ -21,7 +21,14 @@ bash scripts/fetch-assets.sh       # flag SVGs
   against this layer. TDD anything that goes here.
 - `src/map/` — MapLibre layers/interactions. `map.js` (base map, curated
   labels, country fill/anchors, paint), `flights.js` (flight lines, airports,
-  click/hover dispatch), `replay.js` (chronological animation).
+  sequence-number labels, click/hover dispatch), `replay.js` (chronological
+  animation).
+- Sequence labels ("1st", "2nd", …) are computed from the *filtered* visible
+  set (`lib/sequence.js`) inside the geometry rebuild, so they renumber on
+  every filter change. Flights sharing a route in either direction bow apart
+  (`lib/routeBows.js` assigns spread, `bowedGreatCirclePoints` in
+  `lib/geo.js` bends the arc; endpoints stay pinned, sign is canonicalised
+  to the unordered route so out/return land on opposite sides).
 - `src/ui/` — DOM panels. Each exports `mount*(el, store, actions?)`,
   subscribes to the store, re-renders itself.
 - `src/state.js` — ~15-line pub/sub store. Shape:
@@ -67,6 +74,10 @@ bash scripts/fetch-assets.sh       # flag SVGs
   builds render nothing. `optimizeDeps.exclude` covers dev.
 - **leaflet.css-era bug pattern**: third-party CSS can outspecify ours —
   prefer inline styles on elements injected into map-controlled DOM.
+- **`symbol-placement: line-center` duplicates labels**: MapLibre re-emits
+  the symbol once per vector tile the line crosses. Sequence numbers
+  therefore render from a dedicated midpoint Point source (`flight-labels`),
+  never from the line source.
 - Airport "city" names from mwgg/Airports are sometimes districts
   (IST → "Arnavutkoy"). Clean names by hand when writing flights.json.
 - `flights.json` airports map holds only airports actually referenced;
