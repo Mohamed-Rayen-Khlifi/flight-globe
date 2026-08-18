@@ -72,6 +72,26 @@ for (const f of ppJson.features) {
   });
 }
 
+// World Bank: latest population + GDP (current USD), most recent non-empty
+// value per country. Overrides Natural Earth's ~2019 estimates. Cached like
+// the rest — delete .build-cache/wb-*.json to pull fresher numbers.
+async function worldBank(indicator, name) {
+  const data = await cachedJson(
+    `https://api.worldbank.org/v2/country/all/indicator/${indicator}?format=json&mrnev=1&per_page=500`,
+    name,
+  );
+  const out = new Map();
+  for (const row of data[1] ?? []) {
+    const iso2 = row.country?.id?.toLowerCase();
+    // WB mixes in regional aggregates (EU, OE, 1A…); 3-letter iso3 filters
+    // most, the rest never collide with NE iso2 codes we key on
+    if (iso2?.length === 2 && row.value != null) out.set(iso2, row.value);
+  }
+  return out;
+}
+const wbPop = await worldBank('SP.POP.TOTL', 'wb-pop');
+const wbGdp = await worldBank('NY.GDP.MKTP.CD', 'wb-gdp');
+
 // mledoze/countries: static, free country facts (capital, languages, currencies)
 const rc = new Map(
   (
@@ -143,8 +163,10 @@ for (const f of ne.features) {
   }
 
   const r = rc.get(iso2);
-  const gdpMd = prop(p, 'gdp_md', 'gdp_md_est');
-  const pop = prop(p, 'pop_est');
+  const gdpMd = wbGdp.has(iso2)
+    ? Math.round(wbGdp.get(iso2) / 1e6)
+    : prop(p, 'gdp_md', 'gdp_md_est');
+  const pop = wbPop.get(iso2) ?? prop(p, 'pop_est');
   const subregion = r?.subregion ?? prop(p, 'subregion') ?? prop(p, 'continent') ?? '';
   const topCitiesAll = (citiesByA3.get(prop(p, 'adm0_a3')) ?? []).sort((a, b) => b.pop - a.pop);
   // capital fallback for territories/city-states the facts dataset leaves blank
